@@ -43,7 +43,9 @@ Two-VM split:
   processes, talks to Postgres
 - **DB host** (`pg01`) - Postgres 17, lab-subnet only
 
-Phone connects to the app host directly over Tailscale, so no auth.
+Phone connects to the app host directly over Tailscale. There is no auth: it is
+a single-user app, and both networks that can reach it (the tailnet and the
+lab subnet) are the author's own.
 
 - Postgres (drizzle ORM, migrations applied at startup)
 - SSE for the one server→client push (a message reaching its terminal

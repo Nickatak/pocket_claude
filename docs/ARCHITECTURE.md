@@ -10,7 +10,9 @@ existing Claude Max subscription instead of paying for API access.
 ## Constraints
 
 - No API costs - uses the Claude Agent SDK against a Max subscription
-- Single user (Nick), no multi-tenancy
+- Single user (Nick), by design. v1 also served family members, with
+  per-device auth and sandboxes; v2 dropped all of that and will not bring it
+  back
 - All devices on Tailscale - networking is solved
 - The app host must be up to use the service (no remote wake, no cloud fallback)
 
@@ -290,9 +292,12 @@ adding new rules, not relaxing existing ones.
 
 ## Auth
 
-**HTTP layer:** none. Single user on a private Tailscale network. The Tailscale
-ACL is the auth layer. Anyone who can reach port 9800 can run prompts with
-`bypassPermissions` on the mounted directories.
+**HTTP layer:** none, by design. Anyone who can reach port 9800 can run
+prompts with `bypassPermissions` on the mounted directories, and two networks
+can reach it: the tailnet, where every device is Nick's own, and the lab
+subnet (`10.20.0.0/24`), because Docker publishes the port on `0.0.0.0`. Both
+are Nick's, and the lab-subnet reach is a known, accepted trade-off rather
+than an oversight.
 
 **Claude subscription:** a `claude setup-token` token, passed to the
 container in `.env` as `CLAUDE_CODE_OAUTH_TOKEN`. The CLI subprocess
@@ -356,7 +361,6 @@ take effect.
 
 - Tool activity on the phone (built once, cut in the simplification)
 - SSE replay for late subscribers
-- Multi-user / device isolation
 - Remote wake of the app host
 - Cloud fallback when the host is offline
 - Conversation search
