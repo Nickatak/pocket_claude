@@ -9,40 +9,45 @@ existing Claude Max subscription instead of paying for API access.
 
 ## Constraints
 
-- No API costs - uses Claude Code SDK against Max subscription
+- No API costs - uses the Claude Agent SDK against a Max subscription
 - Single user (Nick), no multi-tenancy
 - All devices on Tailscale - networking is solved
-- PC must be on to use the service (no remote wake, no cloud fallback)
+- The app host must be up to use the service (no remote wake, no cloud fallback)
 
 ## Architecture
 
 Two Proxmox VMs on a private lab subnet (`10.20.0.0/24`):
 
-- **dock01** (`10.20.0.110`) — runs the app container. Single Docker host.
-- **pg01** (`10.20.0.120`) — runs Postgres 17. Lab-subnet only, no public exposure.
+- **dock01** (`10.20.0.110`) - runs the app container. Single Docker host, and a
+  node on the tailnet.
+- **pg01** (`10.20.0.120`) - runs Postgres 17. Lab-subnet only, no public exposure.
 
 ```
 Phone (browser, PWA)
-  |  HTTPS over Tailscale
+  |  HTTP on port 9800, inside the Tailscale tunnel
   v
-dock01: app container (serves UI + manages SDK child processes)
+dock01: app container (serves UI + runs SDK queries)
   |  spawns                     |  Postgres connection
   v                             v
-Claude Code SDK              pg01: Postgres 17
-(child process, host fs       (pocket_claude DB,
- via volume mounts)            owned by pocket_claude_app role)
+Claude Agent SDK             pg01: Postgres 17
+(bundled CLI subprocess,      (pocket_claude DB,
+ host fs via bind mounts)      owned by pocket_claude_app role)
 ```
 
 There is no relay. There is no separate worker. dock01 serves the frontend,
-handles requests, runs the SDK, and persists state to pg01. Both VMs are
-restart-resilient (`unless-stopped` for the container, systemd for Postgres).
+handles requests, runs the SDK, and persists state to pg01. The container
+restarts on its own (`restart: unless-stopped`).
+
+The app speaks plain HTTP. Nothing terminates TLS in front of it; the
+encryption is Tailscale's.
 
 ### Why not a relay?
 
-v1 used a Pixel 3a as an always-on relay between the phone and PC. The reasoning
-was that the phone needed a stable endpoint to connect to. But:
+v1 ran the SDK on a desktop PC and used a Pixel 3a as an always-on relay between
+the phone and that PC. The reasoning was that the phone needed a stable endpoint
+to connect to. But:
 
-- The PC has to be on anyway to run the SDK
+- The machine running the SDK has to be on anyway
 - All devices are already on Tailscale (stable IPs, direct connectivity)
 - The relay added a WebSocket protocol, auth layer, and message routing that
   only existed because of the two-machine split
@@ -56,65 +61,77 @@ The Pixel solved a networking problem that Tailscale already solves.
 Not token-streaming. The v1 approach of streaming every text delta to the phone
 caused constant scroll reflow on a small screen and was actively unpleasant to use.
 
+Tool activity is not surfaced either. An earlier v2 build streamed tool events
+to the phone as cards and stored them in a `tool_events` table; that was cut
+when the SDK orchestration was simplified to `ManagedQuery` (migration
+`0002` drops the table). The phone sees "Thinking..." and then the final text.
+
 ### Durable execution
 
 SDK calls are durable - the server owns execution from the moment it accepts a prompt.
-The client does not need to stay connected. Results are written to the database as they
-happen, not when they're delivered to a client.
+The client does not need to stay connected.
 
-- If the client is connected: it sees tool events and the response in real time
-- If the client disconnects mid-execution: the SDK keeps running, result lands in DB
-- When the client reconnects: it fetches whatever it missed via REST
+- An assistant message row is inserted with status `running` before the SDK starts
+- When the SDK finishes, the row is updated once with its terminal status and content
+- If the client is connected at that moment, it gets the terminal state over SSE
+- If it is not, the same state is in the DB and `GET /messages` serves it on reconnect
 
-The client can also hard-stop a running prompt. This kills the SDK child process
-and writes whatever partial state exists (completed tool calls, any generated text)
-to the DB as a terminated message.
+Nothing is written between those two points. There is no partial text and no
+record of intermediate turns.
 
-### Request flow
+### Message lifecycle
 
-1. `POST /conversations/:id/messages` - send prompt, server accepts and returns message ID
-2. Server spawns SDK child process, execution begins
-3. **While processing (client connected):** SSE stream pushes tool activity events
-   - Tool name, target/arguments summary, status (running/complete)
-   - These render as cards in the UI, similar to Claude Code's VS Code extension
-4. **On completion:** server writes full response to DB, pushes it via SSE
-5. Phone renders the complete response once - no reflow, no scroll jank
-6. **On reconnect (client was away):** `GET /conversations/:id/messages` catches up
+Each assistant message is `running`, then exactly one of:
 
-### Stop command
+| Status     | When                                               | Stored content        |
+|------------|----------------------------------------------------|-----------------------|
+| `complete` | SDK returned a `result` event with subtype success | The result text       |
+| `error`    | SDK returned a non-success result, or threw        | `Error: <reason>`     |
+| `stopped`  | The query was aborted                              | `(stopped)`           |
 
-`POST /conversations/:id/stop` - kills the active SDK child process for this
-conversation. Server writes partial results to DB. Client sees what completed
-before the kill.
+A query is aborted by the stop endpoint, by the 10-minute per-prompt timeout,
+or by server shutdown. All three go through the same `AbortController`, so a
+timed-out prompt is recorded as `stopped`, not `error`. Whatever the agent had
+done before the abort is not saved.
 
-### What streams vs what doesn't
+The conversation row carries its own status (`idle | running | stopped | error`)
+and is updated in the same terminal write.
 
-| Event type     | Delivery        | Why                                    |
-|----------------|-----------------|----------------------------------------|
-| Tool calls     | SSE push        | Liveness signal, shows what's happening|
-| Final response | SSE push + DB   | No partial rendering, no scroll resets |
-| Errors         | SSE push        | User needs to know right away          |
-| Stop           | REST POST       | Client -> server, one-shot command     |
-| Catch-up       | REST GET        | Client missed events, fetch from DB    |
+### API
+
+All routes are under `/api/conversations`.
+
+| Route                  | Purpose                                                        |
+|------------------------|----------------------------------------------------------------|
+| `GET /`                | List conversations, most recently updated first (max 50)       |
+| `GET /:id/messages`    | All messages in a conversation - also the catch-up path        |
+| `POST /:id/messages`   | Send a prompt. `:id` is `new` to start a conversation. Returns `202` with `conversationId` and the assistant `messageId` |
+| `POST /:id/stop`       | Abort the running prompt. `404` if none is running             |
+| `GET /:id/status`      | Conversation status and SDK session ID                         |
+| `GET /:id/events`      | SSE stream for the conversation                                |
+
+Only one prompt runs at a time per conversation. A second `POST` while one is
+active is rejected with `409`.
 
 ### Transport
 
-**SSE (Server-Sent Events)** for real-time server-to-client push. SSE is just an HTTP
+**SSE (Server-Sent Events)** for server-to-client push. SSE is just an HTTP
 response that doesn't close - the server holds the connection open and pushes lines of
 text as events happen. The browser has a built-in `EventSource` API for it (no library).
 
-SSE is one-directional (server to client), which is all we need for monitoring execution.
-The two client-to-server actions (send prompt, stop execution) are plain REST endpoints.
+The stream carries a `connected` event on open and then one event type:
+
+```json
+{ "type": "message_transition", "messageId": "...", "status": "complete | stopped | error", "content": "..." }
+```
 
 ```
 Client                              Server
   |                                   |
-  |--- POST /messages (prompt) ------>|  (accepts, starts SDK)
-  |                                   |
+  |--- POST /messages (prompt) ------>|  (inserts rows, starts SDK, returns 202)
+  |--- GET /messages ---------------->|  (render current state)
   |--- GET /events (SSE) ------------>|  (connection stays open)
-  |<--- event: tool_call -------------|
-  |<--- event: tool_call -------------|
-  |<--- event: complete --------------|  (full response)
+  |<--- message_transition -----------|  (terminal status + full content)
   |                                   |
   (if client disconnects, server keeps running - result lands in DB)
   (if client reconnects, GET /messages catches up)
@@ -124,6 +141,21 @@ Client                              Server
 required bidirectional communication between two servers. This is simpler: the client
 sends commands via POST, watches results via SSE, and catches up via GET. Three
 standard HTTP patterns instead of a stateful protocol.
+
+### The late-subscriber gap
+
+The SSE emitter (`src/sse/emitter.ts`) is in-memory pub/sub. If no client is
+subscribed when the `message_transition` fires, the event is dropped. There is
+no replay buffer and no `Last-Event-ID` support.
+
+The client covers this by pulling full state from the DB instead of trusting
+the stream: `syncConversationState()` in `public/app.js` re-fetches
+`GET /messages` and re-renders the conversation after every POST, when a
+conversation is opened, and on `visibilitychange` when a running bubble is on
+screen (mobile browsers suspend backgrounded tabs and kill the EventSource).
+
+With one terminal event per message this is sufficient for correctness. The
+cost is a full re-fetch and re-render each time.
 
 ## Container Strategy
 
@@ -138,61 +170,70 @@ on the host, connecting to the local dev DB).
 ### Why Docker?
 
 - `restart: unless-stopped` means the service survives reboots and crashes
-- The Dockerfile copies `dist/` (built TypeScript) and `drizzle/` (migration
-  files) so the container is self-contained at runtime
+- The image is built in two stages: TypeScript compiles inside the builder
+  stage, and the runtime stage ships `dist/`, production `node_modules`,
+  `public/` and `drizzle/` - the host needs no Node toolchain
 - No manual process management, no systemd unit files for the app
 
 ### Volume mounts
 
-The SDK needs broad filesystem access (project files, `~/.claude`, git repos).
-The relevant project directories and `~/.claude` are bind-mounted in. This is
-the same attack surface as running Claude Code directly on the host with
-bypass permissions - the container boundary doesn't change the surface.
+The agent works on the host's files, so they are bind-mounted in:
 
-### Image requirements
+- the one project directory the agent runs in (`DEFAULT_CWD`)
+- `~/.claude` and `~/.claude.json` (Claude Code config, credentials, memory)
+- `./config` read-only (the phone system prompt)
 
-- Node.js (SDK runtime, currently `node:24-slim`)
-- Git, curl, jq, ripgrep (SDK shells out to these)
+The agent runs with `bypassPermissions`. The container boundary limits its
+filesystem reach to those mounts; its network access is not restricted.
+
+### Image contents
+
+- Node.js 24 (`node:24-slim` base)
+- Git, curl, jq, ripgrep (the agent shells out to these)
 - Claude Code CLI (`@anthropic-ai/claude-code`, installed globally)
-- App's `node_modules` from `npm install --omit=dev`
+- App's production `node_modules` (`npm ci`, then `npm prune --omit=dev`)
 - `drizzle/` migration files (so migrate-at-startup finds them)
+
+The container runs as UID 1000 because Claude Code refuses
+`bypassPermissions` as root.
 
 ## UI
 
-Mobile-first PWA. Phone is the primary (and probably only) client.
+Mobile-first PWA. Phone is the primary (and probably only) client. Vanilla
+JS, no framework, no build step. Markdown in assistant messages is rendered
+with `marked`, loaded from a CDN.
 
 ### Message rendering
 
 - **User messages**: sent and displayed immediately
-- **While processing**: spinner/animated "Thinking..." indicator
-- **Tool calls**: appear as cards in real time
-  - Tool name and target (e.g., "Read src/server.ts", "Bash: npm test")
-  - Collapsible detail (input/output)
-  - Status indicator (running/complete)
+- **While processing**: animated "Thinking..." bubble
 - **Assistant response**: renders once, complete, when the SDK finishes
-- **No token streaming**: the response is never partially displayed
+- **No token streaming, no tool cards**: the response is never partially displayed
 
 ### PWA
 
 - `manifest.json` for add-to-home-screen
-- Service worker for offline shell (show "PC offline" from cache, not browser error)
 - Mobile viewport, touch-friendly controls
+- No service worker: there is no offline shell, so with the host unreachable
+  the phone shows the browser's own connection error
 
 ## Data Model
 
-Three tables in Postgres on pg01:
+Two tables in Postgres on pg01:
 
 - **conversations**: `id` (uuid), `title`, `session_id`, `cwd`, `status`
   (`idle | running | stopped | error`), `created_at`, `updated_at`
 - **messages**: `id` (uuid), `conversation_id` (FK), `role`
-  (`user | assistant`), `content`, `created_at`
-- **tool_events**: `id` (serial), `conversation_id` (FK), `message_id` (FK,
-  nullable), `tool_name`, `tool_id`, `input`, `status`
-  (`running | complete | error`), `created_at`
+  (`user | assistant`), `status` (`running | complete | stopped | error`),
+  `content`, `created_at`
 
 SDK session resumption is the `conversations.session_id` column - the SDK
-returns a session ID on its first run, we store it, and pass it as `resume`
-on subsequent calls in the same conversation.
+returns a session ID in its result event, we store it, and pass it as `resume`
+on subsequent prompts in the same conversation.
+
+`conversations.title` is the first 40 characters of the first prompt.
+`conversations.cwd` is written when the conversation is created but never read
+back; every query runs in `DEFAULT_CWD`.
 
 ### Migrations
 
@@ -215,71 +256,71 @@ service: if migrations don't apply, refusing to serve traffic is correct.
 ### Connection model
 
 Single connection pool (`pg.Pool`) per app process. The pool is lazy - the
-first query opens a TCP connection. Process shutdown should `pool.end()`
-to drain in-flight work; not yet wired.
+first query opens a TCP connection. On `SIGTERM`/`SIGINT` the server stops
+accepting HTTP, aborts every running query and waits for its terminal write,
+then drains the pool with `pool.end()`.
 
-`pg_hba.conf` on pg01 has a per-app rule:
+`pg_hba.conf` on pg01 was set up with a per-app rule:
 `host pocket_claude pocket_claude_app 10.20.0.110/32 scram-sha-256` -
 only dock01 can connect to this DB as this role. Adding new apps means
 adding new rules, not relaxing existing ones.
 
 ## Auth
 
-None. Single user on a private Tailscale network. The Tailscale ACL is the auth layer.
-If this ever needs to change, token auth can be added at the HTTP layer.
+**HTTP layer:** none. Single user on a private Tailscale network. The Tailscale
+ACL is the auth layer. Anyone who can reach port 9800 can run prompts with
+`bypassPermissions` on the mounted directories.
+
+**Claude subscription:** the SDK's bundled CLI reads OAuth tokens from the
+bind-mounted `~/.claude/.credentials.json`. `src/sdk/auth.ts` runs before
+every query: if the access token expires within 60 seconds it refreshes it
+against Anthropic's token endpoint and rewrites the file atomically. The SDK
+has a `getOAuthToken` callback meant for this, but as of SDK 0.2.109 the
+bundled CLI never invokes it for the TypeScript SDK entrypoint, which is why
+the refresh lives in this app.
 
 ## SDK Integration
 
-The server spawns the Claude Code SDK as a child process per prompt. The process
-runs inside the container with full access to the host filesystem via the ~ volume
-mount. This is the same permission model as running Claude Code directly on WSL
-with `permissionMode: bypassPermissions` - the container boundary doesn't change
-the attack surface.
-
-### Child process lifecycle
-
-- **Spawn**: one child process per active prompt
-- **Monitor**: server tracks the process, collects tool events and final output
-- **Kill**: stop command terminates the process (SIGTERM, then SIGKILL if needed)
-- **Write**: results written to DB as they happen, not on delivery to client
+Each prompt is one `query()` call from `@anthropic-ai/claude-agent-sdk`,
+wrapped in a `ManagedQuery` (`src/sdk/managed_query.ts`) that owns the
+assistant message row from insert to terminal write. `process-manager.ts`
+keeps a map of the active `ManagedQuery` per conversation so the stop
+endpoint and the shutdown handler can find them.
 
 ### SDK configuration
 
-- `permissionMode: bypassPermissions` (same as local YOLO mode)
-- `abortController` passed to SDK for clean stop command support
-- Session resumption via SDK session IDs stored in DB
-- Conversation history fed as context for new sessions
-- Working directory set per conversation, changeable on resume
+- `permissionMode: bypassPermissions`
+- `abortController` passed to the SDK - stop, timeout and shutdown all abort through it
+- `resume` set to the stored session ID when the conversation has one
+- `cwd` is `DEFAULT_CWD` for every conversation
+- `settingSources: ["project"]` - project-level settings and CLAUDE.md load,
+  user-level ones do not
+- `systemPrompt`: the `claude_code` preset with `config/CLAUDE.md` appended
 
-### CLAUDE.md handling
+### Phone system prompt
 
-The global `~/.claude/CLAUDE.md` has a delivery rule ("write substantial output
-to disk") that doesn't work from a phone. Instead of loading the global config:
+The desktop behavior contract assumes a keyboard and a filesystem the reader
+can open. `config/CLAUDE.md` is the phone version, generated by
+`make sync-claude`:
 
-- `settingSources: ["project"]` - skips global user CLAUDE.md
-- `systemPrompt.append` injects `config/CLAUDE.md` (phone-specific version)
-- Project-level CLAUDE.md files still load normally per working directory
+1. copy `~/.claude/output-styles/personal.md`
+2. strip its frontmatter
+3. rewrite `localhost:8191` to `host.docker.internal:8191` (the passthrough
+   service, as seen from inside the container)
+4. append `config/phone-additions.md` (mobile overrides)
 
-The phone CLAUDE.md is identical to the global except for the delivery rule:
-```
-- delivery: "substantial output to disk as stable artifacts..."
-+ delivery: "all output in chat; do not write files as artifacts"
-```
-
-Run `make sync-claude` to re-sync from the global after editing `~/.claude/CLAUDE.md`.
-This copies the global, patches the delivery rule, and writes to `config/CLAUDE.md`.
+`config/CLAUDE.md` is gitignored and is read once, at server startup. The
+server will not start without it, and a re-sync needs a container restart to
+take effect.
 
 ## Scope
 
-### MVP
-
-Everything above. A working single-server setup where you open the PWA on your
-phone, send a message, see tool activity in real time, and get complete responses.
-
 ### Deferred
 
+- Tool activity on the phone (built once, cut in the simplification)
+- SSE replay for late subscribers
 - Multi-user / device isolation
-- Remote PC wake
-- Cloud fallback when PC is offline
+- Remote wake of the app host
+- Cloud fallback when the host is offline
 - Conversation search
 - File/image attachments in prompts
