@@ -188,9 +188,9 @@ filesystem reach to those mounts; its network access is not restricted.
 
 ### Image contents
 
-- Node.js 24 (`node:24-slim` base)
+- Node.js 24 (`node:24.15.0-slim` base)
 - Git, curl, jq, ripgrep (the agent shells out to these)
-- Claude Code CLI (`@anthropic-ai/claude-code`, installed globally)
+- Claude Code CLI (`@anthropic-ai/claude-code`, installed globally, version pinned)
 - App's production `node_modules` (`npm ci`, then `npm prune --omit=dev`)
 - `drizzle/` migration files (so migrate-at-startup finds them)
 
@@ -201,7 +201,7 @@ The container runs as UID 1000 because Claude Code refuses
 
 Mobile-first PWA. Phone is the primary (and probably only) client. Vanilla
 JS, no framework, no build step. Markdown in assistant messages is rendered
-with `marked`, loaded from a CDN.
+with `marked`, loaded from a CDN at a pinned version.
 
 ### Message rendering
 

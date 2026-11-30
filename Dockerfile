@@ -1,5 +1,5 @@
 # ---- Builder: compile TS and resolve production deps ----
-FROM node:24-slim AS builder
+FROM node:24.15.0-slim AS builder
 
 WORKDIR /app
 
@@ -16,15 +16,18 @@ RUN npm run build
 RUN npm prune --omit=dev
 
 # ---- Runtime ----
-FROM node:24-slim
+FROM node:24.15.0-slim
 
 # Git for SDK repo operations; curl/jq/ripgrep for the SDK to use
 RUN apt-get update && \
     apt-get install -y git curl jq ripgrep && \
     rm -rf /var/lib/apt/lists/*
 
-# Install Claude Code CLI globally (the SDK spawns it as a subprocess)
-RUN npm install -g @anthropic-ai/claude-code
+# Claude Code CLI on PATH, for use from a shell in the container. The SDK
+# does not spawn this copy: as of 0.2.109 it runs the cli.js bundled in
+# its own package. Pinned to the version the deployed image was running
+# when the pin was added, so a rebuild does not change it.
+RUN npm install -g @anthropic-ai/claude-code@2.1.126
 
 WORKDIR /app
 
