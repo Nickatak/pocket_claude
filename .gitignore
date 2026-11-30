@@ -11,3 +11,4 @@ pmbootstrap/
 pmbootstrap-venv/
 config/CLAUDE.md
 .claude/
+scratch/
