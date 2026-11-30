@@ -10,9 +10,6 @@
   --accent: #d4a574;
   --accent-dim: #a07a50;
   --error: #e85555;
-  --success: #5ab87a;
-  --tool-bg: #1e2a1e;
-  --tool-border: #2a3f2a;
 }
 
 html, body {
@@ -41,12 +38,6 @@ html, body {
   border-bottom: 1px solid var(--border);
   background: var(--surface);
   flex-shrink: 0;
-}
-
-.header-left {
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 
 .header-btn {
@@ -83,8 +74,6 @@ html, body {
   color: #fff;
   background: var(--error);
 }
-
-#token-banner[hidden] { display: none; }
 
 /* --- Sidebar --- */
 
@@ -167,7 +156,6 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  -webkit-overflow-scrolling: touch;
 }
 
 /* --- Messages --- */
@@ -266,7 +254,6 @@ html, body {
   border-collapse: collapse;
   margin: 0.4em 0;
   font-size: 0.9em;
-  -webkit-overflow-scrolling: touch;
 }
 
 .message.assistant th,
@@ -283,74 +270,7 @@ html, body {
   font-weight: 600;
 }
 
-/* --- Tool cards --- */
-
-.tool-card {
-  align-self: flex-start;
-  background: var(--tool-bg);
-  border: 1px solid var(--tool-border);
-  border-radius: 8px;
-  padding: 8px 12px;
-  font-family: "SF Mono", "Fira Code", monospace;
-  font-size: 13px;
-  max-width: 90%;
-  cursor: pointer;
-}
-
-.tool-card .tool-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.tool-card .tool-name {
-  color: var(--accent);
-  font-weight: 600;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
-
-.tool-card .tool-status {
-  font-size: 10px;
-  color: var(--text-dim);
-}
-
-.tool-card .tool-detail {
-  display: none;
-  color: var(--text-dim);
-  white-space: pre-wrap;
-  word-break: break-all;
-  max-height: 200px;
-  overflow-y: auto;
-  margin-top: 6px;
-  padding-top: 6px;
-  border-top: 1px solid var(--tool-border);
-  font-size: 12px;
-}
-
-.tool-card.expanded .tool-detail {
-  display: block;
-}
-
-.tool-card.running {
-  border-color: var(--accent-dim);
-  animation: tool-pulse 1.5s ease-in-out infinite;
-}
-
-@keyframes tool-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.6; }
-}
-
 /* --- Thinking indicator --- */
-
-.thinking {
-  align-self: flex-start;
-  color: var(--text-dim);
-  font-size: 14px;
-  padding: 8px 14px;
-}
 
 .thinking-dots::after {
   content: "";
@@ -417,11 +337,6 @@ html, body {
 #send-btn {
   background: var(--accent);
   color: #1a1a1a;
-}
-
-#send-btn:disabled {
-  opacity: 0.3;
-  cursor: not-allowed;
 }
 
 #stop-btn {

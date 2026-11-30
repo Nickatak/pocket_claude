@@ -106,7 +106,9 @@ function disconnectSSE() {
 function renderMessage(msg) {
   const div = document.createElement("div");
   div.className = `message ${msg.role}`;
-  div.dataset.messageId = msg.id;
+
+  // Error bubbles made on the phone have no ID; they are never looked up.
+  if (msg.id) div.dataset.messageId = msg.id;
 
   if (msg.role === "user") {
     div.textContent = msg.content || "";
@@ -120,8 +122,6 @@ function renderMessage(msg) {
 
   messagesContainer.appendChild(div);
   scrollToBottom();
-
-  return div;
 }
 
 /**
@@ -131,7 +131,7 @@ function renderMessage(msg) {
  */
 function applyTerminal(messageId, status, content) {
   const bubble = messagesContainer.querySelector(
-    `.message.assistant[data-message-id="${cssEscape(messageId)}"]`
+    `.message.assistant[data-message-id="${CSS.escape(messageId)}"]`
   );
   if (!bubble) return;
   if (!bubble.classList.contains("running")) return;
@@ -154,7 +154,6 @@ function syncProcessingButtons() {
   const processing = runningBubble !== null;
   sendBtn.style.display = processing ? "none" : "flex";
   stopBtn.style.display = processing ? "flex" : "none";
-  sendBtn.disabled = processing;
 }
 
 // -- State sync --
@@ -216,7 +215,6 @@ async function sendMessage() {
     // Render the failure as an inline assistant bubble so it lands in
     // the conversation flow rather than a popup.
     renderMessage({
-      id: crypto.randomUUID(),
       role: "assistant",
       status: "error",
       content: `Error: ${error.message}`,
@@ -252,7 +250,7 @@ async function loadConversations() {
       if (conv.id === currentConversationId) item.classList.add("active");
 
       const title = conv.title || "Untitled";
-      const time = new Date(conv.updatedAt || conv.createdAt).toLocaleDateString();
+      const time = new Date(conv.updatedAt).toLocaleDateString();
 
       item.innerHTML = `
         <div class="conv-title">${escapeHtml(title)}</div>
@@ -281,7 +279,6 @@ async function openConversation(conversationId) {
     console.error("Failed to open conversation:", error);
 
     renderMessage({
-      id: crypto.randomUUID(),
       role: "assistant",
       status: "error",
       content: `Error loading conversation: ${error.message}`,
@@ -354,16 +351,9 @@ function escapeHtml(text) {
   return div.innerHTML;
 }
 
-/** CSS.escape, with a fallback for browsers without it, for IDs inside querySelector strings. */
-function cssEscape(str) {
-  if (window.CSS && CSS.escape) return CSS.escape(str);
-
-  return String(str).replace(/[^a-zA-Z0-9_-]/g, (c) => `\\${c}`);
-}
-
 function autoResize() {
   promptInput.style.height = "auto";
-  promptInput.style.height = Math.min(promptInput.scrollHeight, 120) + "px";
+  promptInput.style.height = promptInput.scrollHeight + "px";
 }
 
 // -- Event listeners --
