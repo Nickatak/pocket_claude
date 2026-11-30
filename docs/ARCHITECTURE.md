@@ -275,6 +275,11 @@ on subsequent prompts in the same conversation.
 `conversations.cwd` is written when the conversation is created but never read
 back; every query runs in `DEFAULT_CWD`.
 
+`conversations.updated_at` is when the last prompt was sent, not when its
+answer landed: the terminal write leaves it alone. The sidebar sorts by it,
+which is the right order for how the app is used, one topic at a time. Only
+prompts overlapping across conversations would show the difference.
+
 ### Migrations
 
 Drizzle ORM schema in `src/db/schema.ts`. SQL migrations live in `drizzle/`
