@@ -5,21 +5,24 @@ the Claude Code SDK over Tailscale. Uses your existing Claude Max subscription
 (no API costs) and your CLAUDE.md config, so your phone gets the same Claude
 harness your terminal does.
 
+**Status: parked.** It works and is in daily use on the author's homelab. It
+is not being developed; the last feature change was in May 2026. There are no
+automated tests.
+
 ## What it does
 
 - Spawns and manages Claude Code SDK agent sessions from a phone
 - Durable execution: the server owns the agent from prompt to terminal.
   Disconnect mid-run, reconnect later, the result lands in the DB and the
   phone catches up via REST.
-- Real-time tool activity via SSE - tool cards show what the agent is doing
-  (file reads, bash commands, searches) as it works
-- Per-message FSM (running → complete | stopped | error) - no partial-text
-  rendering, no race-prone in-flight state
+- Per-message FSM (running → complete | stopped | error). The phone shows
+  "Thinking..." and then the finished response: no partial-text rendering,
+  no race-prone in-flight state. Tool activity is not shown.
 - Conversation persistence with SDK session resumption across prompts
 - Phone-tuned system prompt - `make sync-claude` pulls your Claude Code
-  output style (`~/.claude/output-styles/personal.md`), patches container
-  bits (passthrough host, etc.), appends mobile overrides from
-  `config/phone-additions.md`, and the result rides every SDK call as
+  output style (`~/.claude/output-styles/personal.md`), rewrites the
+  passthrough host for use inside the container, appends mobile overrides
+  from `config/phone-additions.md`, and the result rides every SDK call as
   `systemPrompt.append`. Your behavior contract carries over from desktop;
   fields whose value depends on you being at a keyboard get re-specified.
 - Stop/abort running agents on demand
@@ -43,7 +46,8 @@ Two-VM split:
 Phone connects to the app host directly over Tailscale, so no auth.
 
 - Postgres (drizzle ORM, migrations applied at startup)
-- SSE for server→client push, REST for commands and reconnect catch-up
+- SSE for the one server→client push (a message reaching its terminal
+  state), REST for commands and reconnect catch-up
 - Vanilla PWA frontend, no framework
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full picture.
@@ -56,7 +60,9 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full picture.
   `docker-compose.dev.yml` brings up a local one.
 - Tailscale (or any VPN that gives your phone a route to the app host)
 - Claude Max subscription with Claude Code CLI authenticated on the host
-  (`claude auth login`)
+  (`claude auth login`). The container reads the resulting
+  `~/.claude/.credentials.json` through a bind mount and refreshes the
+  token in that file itself.
 
 This is the author's setup. Paths are hardcoded to `/home/nick` and the lab
 subnet `10.20.0.0/24` - swap them in `docker-compose.yml`, `.env`, and your
@@ -64,23 +70,47 @@ Postgres host's `pg_hba.conf`. The app itself only cares about `DATABASE_URL`.
 
 ## Usage
 
+### The phone system prompt
+
+The server reads `config/CLAUDE.md` once at startup and exits if the file is
+missing. It is gitignored, so a fresh clone does not have it:
+
+```bash
+# Build config/CLAUDE.md from your output style + mobile overrides
+# (re-run after editing ~/.claude/output-styles/personal.md or config/phone-additions.md,
+#  then restart the server)
+make sync-claude
+```
+
+`make sync-claude` needs `~/.claude/output-styles/personal.md` on the machine
+it runs on. If the deploy host does not have that file, run it elsewhere and
+copy `config/CLAUDE.md` over.
+
 ### Local development
 
 ```bash
 # One time: bring up a local Postgres (persists in a named volume)
 make db-up
 
-# Rebuild the phone system prompt from your output style + mobile overrides
-# (re-run after editing ~/.claude/output-styles/personal.md or config/phone-additions.md)
-make sync-claude
-
 # Run the dev server with hot reload, pointed at the local dev DB
 npm install
+set -a; . ./.env; set +a
 make dev
 ```
 
 Local `.env` needs `DATABASE_URL` pointed at the dev DB - see
-`docker-compose.dev.yml` for the credentials and port.
+`docker-compose.dev.yml` for the credentials and port. The dev script does not
+load `.env` on its own, which is what the `set -a` line is for.
+
+### Checks
+
+```bash
+npm run typecheck    # tsc --noEmit
+npm run build        # tsc to dist/
+```
+
+CI runs both on every push to `main`, then builds the Docker image, starts it
+against an empty Postgres and requests the API. There are no tests.
 
 ### Database changes
 
@@ -95,7 +125,11 @@ the deploy.
 
 ### Production deploy
 
+Deploys are manual. The app host is on a private subnet that hosted CI runners
+cannot reach, so nothing deploys on push. On the app host, in the checkout:
+
 ```bash
+git pull
 make docker-up       # build image, start container (hits the external DB via DATABASE_URL)
 make docker-logs
 make docker-rebuild  # force rebuild image and restart
