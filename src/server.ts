@@ -1,15 +1,11 @@
 /**
- * Pocket Claude v2 - Express server entry point.
+ * Entry point. Wires the real dependencies (the SDK's query, the phone
+ * system prompt, the database, the token-expiry date) into the app
+ * (src/app.ts) and the shutdown handler (src/shutdown.ts), then starts
+ * listening.
  *
- * Single server that serves the mobile PWA frontend, provides REST
- * endpoints for conversation management, and pushes each assistant
- * message's terminal state via SSE. No relay, no separate worker - the
- * SDK runs as a child process directly from this server.
- *
- * This file only wires the real pieces together and starts them: the SDK,
- * the phone system prompt, the database, the app (src/app.ts) and the
- * shutdown handler (src/shutdown.ts). Importing it starts the server, so
- * nothing else imports it.
+ * Importing this module starts the server, so nothing imports it. Tests
+ * build the app through src/app.ts instead.
  */
 
 import type { Server } from "http";

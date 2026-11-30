@@ -3,9 +3,9 @@
  *
  * Surface to the rest of the app: status (running | success | stopped |
  * error), the final text, the error string, a stop() abort, and a
- * single fin() callback that fires once on terminal. Tool calls and
- * intermediate turns are intentionally not surfaced - the UI shows
- * "Thinking..." then the final text, and that's it.
+ * single fin() callback that fires once on terminal. Only the SDK's
+ * result event is read: tool calls and intermediate turns are neither
+ * stored nor sent to the phone.
  *
  * Owns:
  *   - The assistant message row in the DB (insert at construct, update

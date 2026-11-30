@@ -1,7 +1,8 @@
 /**
- * Tracks active ManagedQueries by conversation. Thin: creating a query,
- * stopping one, and a graceful-shutdown helper. The lifecycle, DB
- * persistence, and SSE emission live inside ManagedQuery itself.
+ * Tracks active ManagedQueries by conversation, so the stop route and the
+ * shutdown handler can find them. It starts prompts, stops them, and
+ * aborts them all at shutdown. The message lifecycle, its database writes
+ * and its SSE event belong to ManagedQuery.
  *
  * Only one prompt runs at a time per conversation. New prompts to a
  * conversation that already has an active ManagedQuery are rejected.

@@ -1,13 +1,11 @@
 /**
- * Pocket Claude v2 - Frontend application.
+ * The phone's chat UI. Commands and catch-up go over REST, and the one
+ * live update per assistant message arrives over SSE.
  *
- * Mobile-first chat UI that communicates with the server via REST + SSE.
- * Each assistant message has an explicit status (running | complete |
- * stopped | error) and the bubble's presentation tracks that status -
- * a running bubble shows animated dots, a terminal bubble shows content.
- *
- * No streaming, no tool cards. The server hides tool activity inside
- * ManagedQuery; the client just sees "Thinking..." and the final text.
+ * Each assistant message has a status (running | complete | stopped |
+ * error), and its bubble follows it: a running bubble shows "Thinking..."
+ * with animated dots, and a terminal bubble shows the reply. The server
+ * sends only the final reply, so there is nothing to show in between.
  */
 
 // -- State --

@@ -45,6 +45,12 @@ function registerProcess(conversationId: string, proc: ChildProcess): void {
 Inline comments only when a specific line is non-obvious - but if you need a lot
 of inline comments, the code is probably too clever. Simplify first, comment second.
 
+Comments are plain, declarative statements: what this code is for, the
+constraint that isn't obvious, and why it works this way. Leave out
+history and contrast ("no relay", "v2", "the table is gone"), punchy
+fragments ("No X, no Y", "and that's it"), and summaries of the whole
+system in a file header. History belongs in `docs/` or in git.
+
 `docs/GLOSSARY.md` pins down the words this codebase uses in more than one
 sense ("query", "message", "status", "result", "session"). A change that
 adds such a term, renames one, or changes what one means updates the

@@ -15,6 +15,12 @@ existing Claude Max subscription instead of paying for API access.
   back
 - All devices on Tailscale - networking is solved
 - The app host must be up to use the service (no remote wake, no cloud fallback)
+- Text-first. The phone is for conversation: answers, web searches, and
+  fetches through passthrough. It is not a remote control for a machine.
+  This scope is what lets the app run on dock01, a much smaller machine
+  than the workstation the project started on. The agent still has Claude
+  Code's full tool set, file writes included, but it can reach only the
+  container's mounts (see Volume mounts)
 
 ## Architecture
 
@@ -210,7 +216,7 @@ on the host, connecting to the local dev DB).
 
 ### Volume mounts
 
-The agent works on the host's files, so they are bind-mounted in:
+The agent can reach only what is bind-mounted in:
 
 - the one project directory the agent runs in (`DEFAULT_CWD`)
 - `~/.claude` and `~/.claude.json` (Claude Code config, memory, and the
@@ -219,6 +225,14 @@ The agent works on the host's files, so they are bind-mounted in:
 
 The agent runs with `bypassPermissions`. The container boundary limits its
 filesystem reach to those mounts; its network access is not restricted.
+
+The boundary is deliberate. The writable mounts let the agent patch
+dock01's own Claude config from the phone. Nothing else on dock01 is
+reachable: not this app's checkout, `.env` or compose file, not the other
+services, not the Docker socket, and the image has no SSH client. A setup
+that would let the agent act on the host (a sidecar with host access) was
+considered and declined, because changing the host from a phone over a thin
+remote connection was judged too permissive.
 
 ### Image contents
 

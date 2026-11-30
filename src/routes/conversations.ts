@@ -1,9 +1,10 @@
 /**
- * REST + SSE routes for conversation management.
+ * The HTTP routes for conversations: REST for commands and catch-up, SSE
+ * for the terminal event.
  *
- * Thin HTTP layer. Validates input, delegates to the repository for
- * data access, and to the process-manager for SDK operations. No
- * direct database imports - everything goes through the repository.
+ * Handlers validate input and hand off: data access to the repository,
+ * prompts and stops to the process manager. They import no database code
+ * directly.
  *
  * The process manager is handed in rather than imported, so tests can
  * build these routes around one that runs a fake SDK.

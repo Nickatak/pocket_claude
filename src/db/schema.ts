@@ -1,10 +1,8 @@
 /**
- * Database schema for Pocket Claude v2.
- *
- * Single-user, no auth tables. Conversations and messages are the core
- * domain. Tool events were stored in their own table in earlier
- * versions; the simplified ManagedQuery doesn't surface tool activity
- * to the UI, so the table is gone.
+ * The database tables. A conversation is one sidebar entry and holds the
+ * Claude Code session ID its prompts resume. A message is one user prompt
+ * or one assistant reply. The status values of each are explained in
+ * docs/GLOSSARY.md.
  */
 
 import { pgTable, text, uuid, timestamp } from "drizzle-orm/pg-core";

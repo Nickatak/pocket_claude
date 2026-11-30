@@ -3,8 +3,7 @@
  * status code a failed POST /:id/messages answers with.
  *
  * The client tells "wait for the running prompt" from "no such
- * conversation" from "the server is broken" by this code alone; before it,
- * every failure was a 409.
+ * conversation" from "the server is broken" by this code alone.
  */
 
 import { describe, it } from "node:test";

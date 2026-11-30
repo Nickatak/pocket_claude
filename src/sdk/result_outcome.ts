@@ -5,7 +5,7 @@
  * `subtype` alone is not enough to tell. A failed API call (a missing model,
  * a rejected request) still arrives as `subtype: "success"`, with the CLI's
  * description of the failure as `result` and `is_error: true` beside it.
- * Trusting the subtype stored those as ordinary replies. The error text is
+ * Trusting the subtype would store those as ordinary replies. The error text is
  * kept word for word, so the phone shows what went wrong, and the fields
  * that say why are appended for troubleshooting later.
  *
