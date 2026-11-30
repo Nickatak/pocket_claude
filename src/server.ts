@@ -7,30 +7,42 @@
  * SDK runs as a child process directly from this server.
  */
 
-import express from "express";
+import express, { type Express } from "express";
 import path from "path";
 import type { Server } from "http";
 import { closeDb, runMigrations } from "./db/index";
 import { abortAllAndWait } from "./sdk/process-manager";
+import { readTokenExpiryConfig } from "./sdk/token_expiry";
 import { conversationRouter } from "./routes/conversations";
+import { tokenExpiryRouter } from "./routes/token_expiry";
 
 const PORT = parseInt(process.env.PORT || "9800", 10);
 
-const app = express();
+/**
+ * Built after startup config is read, because the token-expiry route
+ * needs the date and has to be mounted before the SPA fallback below,
+ * which would otherwise answer it with index.html.
+ */
+function buildApp(tokenExpiresAt: Date | null): Express {
+  const app = express();
 
-app.use(express.json());
+  app.use(express.json());
 
-// Static frontend (PWA)
-app.use(express.static(path.join(__dirname, "..", "public")));
+  // Static frontend (PWA)
+  app.use(express.static(path.join(__dirname, "..", "public")));
 
-// API routes
-app.use("/api/conversations", conversationRouter);
+  // API routes
+  app.use("/api/conversations", conversationRouter);
+  app.use("/api/token-expiry", tokenExpiryRouter(tokenExpiresAt));
 
-// SPA fallback - serve index.html for any unmatched route
-// Express 5 requires named wildcard params instead of bare *
-app.get("/{*path}", (_req, res) => {
-  res.sendFile(path.join(__dirname, "..", "public", "index.html"));
-});
+  // SPA fallback - serve index.html for any unmatched route
+  // Express 5 requires named wildcard params instead of bare *
+  app.get("/{*path}", (_req, res) => {
+    res.sendFile(path.join(__dirname, "..", "public", "index.html"));
+  });
+
+  return app;
+}
 
 let server: Server | null = null;
 let shuttingDown = false;
@@ -68,7 +80,15 @@ async function shutdown(signal: string): Promise<void> {
 }
 
 async function main(): Promise<void> {
+  const tokenExpiresAt = readTokenExpiryConfig(process.env);
+
+  console.log(
+    `Claude token expiry: ${tokenExpiresAt ? tokenExpiresAt.toISOString() : "not configured"}`,
+  );
+
   await runMigrations();
+
+  const app = buildApp(tokenExpiresAt);
 
   server = app.listen(PORT, "0.0.0.0", () => {
     console.log(`Pocket Claude listening on 0.0.0.0:${PORT}`);

@@ -113,6 +113,10 @@ All routes are under `/api/conversations`.
 Only one prompt runs at a time per conversation. A second `POST` while one is
 active is rejected with `409`.
 
+One route sits outside that prefix: `GET /api/token-expiry` returns
+`{ state, expiresAt, daysLeft }` for the Claude token, with `state` one of
+`unknown | ok | expiring | expired` (see Auth).
+
 ### Transport
 
 **SSE (Server-Sent Events)** for server-to-client push. SSE is just an HTTP
@@ -180,7 +184,8 @@ on the host, connecting to the local dev DB).
 The agent works on the host's files, so they are bind-mounted in:
 
 - the one project directory the agent runs in (`DEFAULT_CWD`)
-- `~/.claude` and `~/.claude.json` (Claude Code config, credentials, memory)
+- `~/.claude` and `~/.claude.json` (Claude Code config, memory, and the
+  session transcripts that `resume` reads)
 - `./config` read-only (the phone system prompt)
 
 The agent runs with `bypassPermissions`. The container boundary limits its
@@ -271,13 +276,23 @@ adding new rules, not relaxing existing ones.
 ACL is the auth layer. Anyone who can reach port 9800 can run prompts with
 `bypassPermissions` on the mounted directories.
 
-**Claude subscription:** the CLI the SDK spawns reads OAuth tokens from the
-bind-mounted `~/.claude/.credentials.json`. `src/sdk/auth.ts` runs before
-every query: if the access token expires within 60 seconds it refreshes it
-against Anthropic's token endpoint and rewrites the file atomically. The SDK
-has a `getOAuthToken` callback meant for this, but as of SDK 0.3.332 the
-CLI never invokes it for the TypeScript SDK entrypoint, which is why
-the refresh lives in this app.
+**Claude subscription:** a `claude setup-token` token, passed to the
+container in `.env` as `CLAUDE_CODE_OAUTH_TOKEN`. The CLI subprocess
+inherits the server's environment and authenticates with it; nothing in the
+app reads or refreshes credentials. The token has no refresh token and is
+replaced by hand when it ends.
+
+The token is opaque, and the SDK reports no expiry for a token from the
+environment, so its end date is configured beside it as
+`CLAUDE_TOKEN_EXPIRES_AT`. `src/sdk/token_expiry.ts` reads it at startup
+(a token without a date stops the server) and `GET /api/token-expiry`
+reports where the token stands. The phone shows a banner from 30 days
+before the date, and a red one after it.
+
+Before 2026-11-29 the app refreshed a `claude auth login` grant in
+`~/.claude/.credentials.json` itself (`src/sdk/auth.ts`, now deleted),
+because the CLI never calls the SDK's `getOAuthToken` callback for the
+TypeScript SDK entrypoint. It still did not in 0.3.332.
 
 ## SDK Integration
 

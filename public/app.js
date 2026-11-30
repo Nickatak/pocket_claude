@@ -26,6 +26,7 @@ const sidebarBtn = document.getElementById("sidebar-btn");
 const sidebarCloseBtn = document.getElementById("sidebar-close-btn");
 const conversationList = document.getElementById("conversation-list");
 const newChatBtn = document.getElementById("new-chat-btn");
+const tokenBanner = document.getElementById("token-banner");
 
 // -- API helpers --
 
@@ -280,6 +281,36 @@ function startNewChat() {
   promptInput.focus();
 }
 
+// -- Token expiry --
+
+/**
+ * The server knows when the Claude subscription token ends; nothing else
+ * would say so before every prompt starts failing. Show a banner inside
+ * the warning window and after expiry, and nothing otherwise.
+ */
+async function checkTokenExpiry() {
+  try {
+    const expiry = await api("/token-expiry");
+    const date = expiry.expiresAt ? new Date(expiry.expiresAt).toLocaleDateString() : "";
+
+    tokenBanner.classList.toggle("expired", expiry.state === "expired");
+
+    if (expiry.state === "expiring") {
+      const days = expiry.daysLeft === 1 ? "1 day" : `${expiry.daysLeft} days`;
+
+      tokenBanner.textContent = `Claude token expires in ${days} (${date}). Mint a new one with claude setup-token.`;
+      tokenBanner.hidden = false;
+    } else if (expiry.state === "expired") {
+      tokenBanner.textContent = `Claude token expired on ${date}. Prompts will fail until it is replaced.`;
+      tokenBanner.hidden = false;
+    } else {
+      tokenBanner.hidden = true;
+    }
+  } catch (error) {
+    console.error("Failed to check token expiry:", error);
+  }
+}
+
 // -- Sidebar --
 
 function openSidebar() {
@@ -344,6 +375,10 @@ promptInput.addEventListener("keydown", (event) => {
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible") return;
 
+  // A PWA can sit in the background for days, so the warning is
+  // re-checked on every return, not just at load.
+  checkTokenExpiry();
+
   // Mobile browsers may drop the textarea's inline height on suspend/resume,
   // collapsing a multi-line draft back to a single visible line.
   if (promptInput.value) autoResize();
@@ -354,6 +389,8 @@ document.addEventListener("visibilitychange", () => {
 });
 
 // -- Init --
+
+checkTokenExpiry();
 
 const savedDraft = sessionStorage.getItem("rc_draft");
 

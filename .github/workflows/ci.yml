@@ -85,3 +85,10 @@ jobs:
           docker logs app
           echo "response: $body"
           test "$body" = "[]"
+
+          # No token is configured here, so the expiry route must answer
+          # "unknown" - and answer at all, rather than the SPA fallback
+          # sending index.html.
+          expiry=$(curl -fsS http://127.0.0.1:9800/api/token-expiry)
+          echo "token-expiry: $expiry"
+          test "$expiry" = '{"state":"unknown","expiresAt":null,"daysLeft":null}'

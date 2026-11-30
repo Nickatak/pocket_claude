@@ -27,7 +27,6 @@ import { query } from "@anthropic-ai/claude-agent-sdk";
 import { getDb } from "../db/index";
 import { conversations, messages } from "../db/schema";
 import * as emitter from "../sse/emitter";
-import { getAccessToken } from "./auth";
 
 const PROMPT_TIMEOUT_MS = 10 * 60 * 1000;
 
@@ -163,12 +162,8 @@ export class ManagedQuery {
     let resultSessionId = this.resumeSessionId ?? "";
 
     try {
-      // Refresh the credentials file if needed before the SDK spawns
-      // its CLI subprocess. The CLI reads the file at startup; the
-      // SDK's getOAuthToken callback path is gated on an entrypoint
-      // allowlist that excludes ours, so we have to refresh here.
-      await getAccessToken();
-
+      // No auth here: the CLI subprocess inherits this process's
+      // environment, CLAUDE_CODE_OAUTH_TOKEN included.
       const options: Record<string, unknown> = {
         model: MODEL,
         cwd: this.cwd,

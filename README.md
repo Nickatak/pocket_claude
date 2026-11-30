@@ -7,7 +7,7 @@ harness your terminal does.
 
 **Status: parked.** It works and is in daily use on the author's homelab. It
 is not being developed; the last feature change was in May 2026. Tests cover
-the SSE emitter and the OAuth token refresh; the message lifecycle and the HTTP
+the SSE emitter and the token-expiry check; the message lifecycle and the HTTP
 routes are not tested.
 
 ## What it does
@@ -60,10 +60,12 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full picture.
 - A Postgres 17 instance reachable from the app host. For development,
   `docker-compose.dev.yml` brings up a local one.
 - Tailscale (or any VPN that gives your phone a route to the app host)
-- Claude Max subscription with Claude Code CLI authenticated on the host
-  (`claude auth login`). The container reads the resulting
-  `~/.claude/.credentials.json` through a bind mount and refreshes the
-  token in that file itself.
+- Claude Max subscription. Run `claude setup-token` on any machine with a
+  browser, and put the printed token in `.env` as `CLAUDE_CODE_OAUTH_TOKEN`
+  with the date it expires as `CLAUDE_TOKEN_EXPIRES_AT`. The server refuses
+  to start with a token and no date, and the phone shows a banner from 30
+  days before that date. To replace the token, mint a new one, update both
+  values and restart the container.
 
 This is the author's setup. Paths are hardcoded to `/home/nick` and the lab
 subnet `10.20.0.0/24` - swap them in `docker-compose.yml`, `.env`, and your
@@ -138,7 +140,8 @@ make docker-logs
 make docker-rebuild  # force rebuild image and restart
 ```
 
-`.env` on the deploy host carries the prod `DATABASE_URL` and is loaded via
+`.env` on the deploy host carries the prod `DATABASE_URL` and the Claude token
+and is loaded via
 `env_file:` in `docker-compose.yml`, so secrets stay out of git.
 
 Run `make help` for all commands.
