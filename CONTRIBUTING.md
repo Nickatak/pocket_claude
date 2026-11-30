@@ -99,10 +99,15 @@ migrations are what these test, so there is no fake database.
 Covered today: the SSE emitter, the token-expiry check, how a result event
 becomes a reply or an error, and reply rendering (`tests/markdown.test.ts`
 runs `public/markdown.js` in jsdom with the real marked and DOMPurify), the
-migrations and the repository (`tests/db/`). Not covered yet: the rest of the
-message lifecycle
-(`ManagedQuery`), the process manager, the HTTP routes, startup and shutdown,
-and the frontend. `scratch/TEST_PLAN.md` (untracked) lists them.
+migrations, the repository and the message lifecycle (`ManagedQuery` with a
+fake SDK; all three in `tests/db/`). Not covered yet: the process manager, the
+HTTP routes, startup and shutdown, and the frontend. `scratch/TEST_PLAN.md`
+(untracked) lists them.
+
+A test that waits on something asynchronous to end (an abort, a timeout)
+sets its own `timeout`, shorter than anything in the code that could end it
+another way. Then passing proves the intended path ended it, and a broken
+path fails the test instead of hanging the run.
 
 Code that needs the outside world is handed it rather than importing it, so a
 test can hand it a fake. `ManagedQuery` and the process manager get the SDK's
