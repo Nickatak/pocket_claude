@@ -27,6 +27,7 @@ import { query } from "@anthropic-ai/claude-agent-sdk";
 import { getDb } from "../db/index";
 import { conversations, messages } from "../db/schema";
 import * as emitter from "../sse/emitter";
+import { resultOutcome, type ResultEvent } from "./result_outcome";
 
 const PROMPT_TIMEOUT_MS = 10 * 60 * 1000;
 
@@ -194,33 +195,29 @@ export class ManagedQuery {
       for await (const event of sdk) {
         if (event.type !== "result") continue;
 
-        const resultEvent = event as {
-          subtype?: string;
-          result?: string;
-          errors?: string[];
+        const resultEvent = event as ResultEvent & {
           session_id?: string;
           modelUsage?: Record<string, unknown>;
         };
 
         // The models that actually answered, so the logs show whether
-        // the pin took effect.
+        // the pin took effect, and the fields that mark a failure.
         console.log(
-          `[mq] result conv=${this.conversationId} msg=${this.id} subtype=${resultEvent.subtype} models=${Object.keys(resultEvent.modelUsage ?? {}).join(",")}`,
+          `[mq] result conv=${this.conversationId} msg=${this.id} subtype=${resultEvent.subtype} is_error=${resultEvent.is_error} api_error_status=${resultEvent.api_error_status} terminal_reason=${resultEvent.terminal_reason} models=${Object.keys(resultEvent.modelUsage ?? {}).join(",")}`,
         );
 
         if (resultEvent.session_id) {
           resultSessionId = resultEvent.session_id;
         }
 
-        if (resultEvent.subtype === "success") {
-          this.text = resultEvent.result ?? "";
+        const outcome = resultOutcome(resultEvent);
+
+        if (outcome.status === "success") {
+          this.text = outcome.text;
           this.status = "success";
         } else {
+          this.error = outcome.error;
           this.status = "error";
-
-          this.error =
-            (resultEvent.errors ?? []).join("; ") ||
-            `result subtype: ${resultEvent.subtype ?? "unknown"}`;
         }
 
         break;

@@ -85,11 +85,18 @@ record of intermediate turns.
 
 Each assistant message is `running`, then exactly one of:
 
-| Status     | When                                               | Stored content        |
-|------------|----------------------------------------------------|-----------------------|
-| `complete` | SDK returned a `result` event with subtype success | The result text       |
-| `error`    | SDK returned a non-success result, or threw        | `Error: <reason>`     |
-| `stopped`  | The query was aborted                              | `(stopped)`           |
+| Status     | When                                                                | Stored content                                |
+|------------|---------------------------------------------------------------------|-----------------------------------------------|
+| `complete` | SDK returned a `result` event with subtype success and no `is_error` | The result text                               |
+| `error`    | SDK returned a non-success result or one flagged `is_error`, or threw | `Error: <message> [subtype=..., ...]`         |
+| `stopped`  | The query was aborted                                               | `(stopped)`                                   |
+
+A failed API call (a missing model, a rejected request) arrives as subtype
+`success` with `is_error: true`, so the subtype alone cannot be trusted.
+`resultOutcome()` in `src/sdk/result_outcome.ts` makes the call. An error
+keeps the SDK's own message word for word, so the phone shows what went
+wrong, followed by the subtype, `api_error_status` and `terminal_reason` when
+the SDK sent them.
 
 A query is aborted by the stop endpoint, by the 10-minute per-prompt timeout,
 or by server shutdown. All three go through the same `AbortController`, so a
