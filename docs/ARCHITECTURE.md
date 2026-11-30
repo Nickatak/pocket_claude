@@ -15,6 +15,13 @@ existing Claude Max subscription instead of paying for API access.
   back
 - All devices on Tailscale - networking is solved
 - The app host must be up to use the service (no remote wake, no cloud fallback)
+- One instance, permanently. The app is never scaled horizontally: it runs
+  behind no load balancer, and no second copy ever runs against the same
+  database. Several parts depend on this: the one-prompt-per-conversation
+  rule and the stop route read an in-memory map of active prompts; the SSE
+  emitter is in memory, so an event reaches only clients connected to the
+  process that ran the prompt; the startup sweep marks every `running` row
+  `stopped`; and migrations run at startup
 - Text-first. The phone is for conversation: answers, web searches, and
   fetches through passthrough. It is not a remote control for a machine.
   This scope is what lets the app run on dock01, a much smaller machine
@@ -118,7 +125,7 @@ migrations and before listening, `stopOrphanedRuns()` in `repository.ts`
 marks every `running` message `stopped` with content
 `(stopped: server restarted)`, and every `running` conversation `stopped`.
 Nothing is running at that point, so any `running` row is one of these. This
-assumes one server per database: a second server would have its live
+relies on the one-instance constraint: a second server would have its live
 prompts marked stopped.
 
 ### API

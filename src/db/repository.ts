@@ -1,11 +1,7 @@
 /**
- * All database read/write operations in one place.
- *
- * The process-manager and routes both need to persist and query data.
- * Rather than scattering drizzle calls across the codebase, everything
- * goes through here. ManagedQuery itself does its own DB writes (it's
- * the wrapper that owns assistant message lifecycle); they live in
- * managed_query.ts rather than here.
+ * Every database read and write the routes and the process manager make.
+ * ManagedQuery makes its own writes for the assistant message it owns, in
+ * managed_query.ts.
  */
 
 import { eq, desc, sql } from "drizzle-orm";
@@ -14,6 +10,7 @@ import { conversations, messages } from "./schema";
 
 // -- Conversations --
 
+/** Created `running`, because a conversation only ever starts with its first prompt. */
 export async function createConversation(
   id: string,
   cwd: string,
@@ -29,6 +26,7 @@ export async function createConversation(
   });
 }
 
+/** Undefined when there is no such conversation. */
 export async function getConversation(conversationId: string) {
   const db = getDb();
   const rows = await db
@@ -40,6 +38,7 @@ export async function getConversation(conversationId: string) {
   return rows[0];
 }
 
+/** The sidebar, most recently sent-to first. */
 export async function listConversations(limit = 50) {
   const db = getDb();
 
@@ -50,6 +49,11 @@ export async function listConversations(limit = 50) {
     .limit(limit);
 }
 
+/**
+ * Also sets updated_at, which orders the sidebar. Called when a prompt
+ * starts; the terminal write goes through ManagedQuery instead and leaves
+ * updated_at alone.
+ */
 export async function updateConversationStatus(
   conversationId: string,
   status: "idle" | "running" | "stopped" | "error",
@@ -84,8 +88,9 @@ export const ORPHANED_RUN_CONTENT = "(stopped: server restarted)";
  * running yet, so every `running` row is one of those, and gets the same
  * terminal state a manual stop would give it.
  *
- * Only correct with one server per database: a second server would have
- * its live prompts marked stopped.
+ * Relies on the app running as one instance (docs/ARCHITECTURE.md,
+ * Constraints): a second server on the same database would have its live
+ * prompts marked stopped.
  */
 export async function stopOrphanedRuns(): Promise<{ messages: number; conversations: number }> {
   const db = getDb();
@@ -126,6 +131,7 @@ export async function insertUserMessage(
   });
 }
 
+/** Oldest first: what the phone renders a conversation from, and catches up from. */
 export async function getMessages(conversationId: string) {
   const db = getDb();
 

@@ -1,10 +1,16 @@
 /**
- * The Express app: the PWA's static files, the two vendored libraries, the
- * API routes and the SPA fallback.
+ * The app factory. server.ts calls buildApp() with the real process manager;
+ * tests can call it with one that runs a fake SDK. Importing this module has
+ * no side effects.
  *
- * Its own module, with no side effects on import, so tests can build the
- * same app around a process manager that runs a fake SDK. server.ts builds
- * the real one.
+ * What the app serves, in the order it is mounted:
+ *
+ *   /                    static files from public/ (index.html, app.js,
+ *                        markdown.js, style.css, manifest, icons)
+ *   /vendor/*.min.js     marked and DOMPurify, sent from node_modules
+ *   /api/conversations   routes/conversations.ts
+ *   /api/token-expiry    routes/token_expiry.ts
+ *   anything else        index.html (the SPA fallback)
  */
 
 import express, { type Express } from "express";
@@ -32,16 +38,14 @@ export interface AppDependencies {
 }
 
 /**
- * Built after startup config is read, because the token-expiry route
- * needs the date and has to be mounted before the SPA fallback below,
- * which would otherwise answer it with index.html.
+ * Mount order matters: the SPA fallback answers every path not matched
+ * before it, so all routes go above it.
  */
 export function buildApp({ processManager, tokenExpiresAt }: AppDependencies): Express {
   const app = express();
 
   app.use(express.json());
 
-  // Static frontend (PWA)
   app.use(express.static(path.join(__dirname, "..", "public")));
 
   for (const [name, file] of Object.entries(VENDOR_FILES)) {
@@ -50,12 +54,10 @@ export function buildApp({ processManager, tokenExpiresAt }: AppDependencies): E
     });
   }
 
-  // API routes
   app.use("/api/conversations", conversationRouter(processManager));
   app.use("/api/token-expiry", tokenExpiryRouter(tokenExpiresAt));
 
-  // SPA fallback - serve index.html for any unmatched route
-  // Express 5 requires named wildcard params instead of bare *
+  // The SPA fallback. Express 5 needs a named wildcard ({*path}), not a bare *.
   app.get("/{*path}", (_req, res) => {
     res.sendFile(path.join(__dirname, "..", "public", "index.html"));
   });

@@ -10,6 +10,7 @@
 
 // -- State --
 
+// Null on a new chat until its first send returns an ID.
 let currentConversationId = null;
 let eventSource = null;
 
@@ -28,6 +29,7 @@ const tokenBanner = document.getElementById("token-banner");
 
 // -- API helpers --
 
+/** Throws on any non-2xx with the server's own `error` text, so callers can show the real reason. */
 async function api(path, options = {}) {
   const response = await fetch(`/api${path}`, {
     headers: { "Content-Type": "application/json" },
@@ -124,8 +126,8 @@ function renderMessage(msg) {
 
 /**
  * Find a running assistant bubble by id and replace its placeholder
- * with terminal content. Idempotent: if the bubble is already
- * terminal, this is a no-op (handles SSE replays).
+ * with terminal content. Does nothing if the bubble is already terminal:
+ * the sync after a send can draw the reply before its event arrives.
  */
 function applyTerminal(messageId, status, content) {
   const bubble = messagesContainer.querySelector(
@@ -144,8 +146,8 @@ function applyTerminal(messageId, status, content) {
 // -- Processing state --
 
 /**
- * Send/stop button visibility derives from "is the latest assistant
- * message running?" rather than being toggled imperatively.
+ * Send and Stop follow whether a running bubble is on screen, so every
+ * render path gets the right buttons by calling this.
  */
 function syncProcessingButtons() {
   const runningBubble = messagesContainer.querySelector(".message.assistant.running");
@@ -158,10 +160,9 @@ function syncProcessingButtons() {
 // -- State sync --
 
 /**
- * Pull the full conversation state from the server and render it.
- * Used by both reconnect (loading a conversation from history) and
- * post-POST (covering the race where the SDK already finished by the
- * time we subscribe to SSE).
+ * Re-render the conversation from the database. Called wherever the event
+ * stream may have missed something: after a send, on opening a
+ * conversation, on returning to the app, and when the stream reconnects.
  */
 async function syncConversationState() {
   if (!currentConversationId) return;
@@ -179,6 +180,10 @@ async function syncConversationState() {
 
 // -- Send / stop --
 
+/**
+ * Nothing is drawn on send: the prompt and its "Thinking..." bubble appear
+ * when the sync after the POST re-renders from the database.
+ */
 async function sendMessage() {
   const text = promptInput.value.trim();
   if (!text) return;
@@ -221,6 +226,7 @@ async function sendMessage() {
   }
 }
 
+/** The bubble changes when the stopped event or a sync arrives, not here. */
 async function stopExecution() {
   if (!currentConversationId) return;
 
@@ -261,6 +267,7 @@ async function loadConversations() {
   }
 }
 
+/** Remembered in localStorage, so a reload reopens it. */
 async function openConversation(conversationId) {
   currentConversationId = conversationId;
   localStorage.setItem("rc_conversation_id", conversationId);
@@ -282,6 +289,7 @@ async function openConversation(conversationId) {
   }
 }
 
+/** Nothing reaches the server until the first send, which goes to the `new` route. */
 function startNewChat() {
   currentConversationId = null;
   localStorage.removeItem("rc_conversation_id");
@@ -338,6 +346,7 @@ function scrollToBottom() {
   messagesContainer.scrollTop = messagesContainer.scrollHeight;
 }
 
+/** Titles are prompt text, so they go into the sidebar escaped, never as HTML. */
 function escapeHtml(text) {
   const div = document.createElement("div");
   div.textContent = text;
@@ -345,7 +354,7 @@ function escapeHtml(text) {
   return div.innerHTML;
 }
 
-/** CSS.escape polyfill-ish for use inside querySelector strings. */
+/** CSS.escape, with a fallback for browsers without it, for IDs inside querySelector strings. */
 function cssEscape(str) {
   if (window.CSS && CSS.escape) return CSS.escape(str);
 
@@ -365,6 +374,7 @@ sidebarBtn.addEventListener("click", openSidebar);
 sidebarCloseBtn.addEventListener("click", closeSidebar);
 newChatBtn.addEventListener("click", startNewChat);
 
+// The draft lives in sessionStorage: it survives a reload, not a closed tab.
 promptInput.addEventListener("input", () => {
   autoResize();
   sessionStorage.setItem("rc_draft", promptInput.value);

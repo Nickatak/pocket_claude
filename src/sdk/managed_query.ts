@@ -62,18 +62,12 @@ export interface ManagedQueryConfig {
 }
 
 /**
- * Workaround for an SDK variant-selection bug. On glibc systems where
- * npm installed both linux-x64 and linux-x64-musl optional packages,
- * the SDK's runtime detection sometimes picks the musl binary, which
- * fails to exec on glibc. Force the glibc binary when it's present.
- *
- * Live again on the locked SDK version (0.3.332), which spawns a native
- * binary from a per-platform optional package. The lockfile entries
- * carry no libc field, so `npm ci` in the image installs both the glibc
- * and the musl package, and the musl binary cannot exec on the Debian
- * base image. The path below exists there and the option points at it,
- * but it is redundant: with the option unset, 0.3.332 picks the glibc
- * binary on its own (both checked in the image on 2026-11-29).
+ * Points the SDK at the glibc build of the CLI binary when it is installed.
+ * The lockfile entries for the SDK's platform packages carry no libc field,
+ * so `npm ci` in the image installs both the glibc and the musl package,
+ * and the musl binary cannot run on the Debian base image. Some SDK
+ * versions picked the musl one. 0.3.332 picks the glibc binary on its own,
+ * so on that version this is redundant.
  */
 const claudeGlibcBinary = path.resolve(
   __dirname,
@@ -88,6 +82,11 @@ const pathToClaudeCodeExecutable = existsSync(claudeGlibcBinary)
   ? claudeGlibcBinary
   : undefined;
 
+/**
+ * ManagedQuery's own status. The terminal write stores `success` as
+ * `complete` on the message and `idle` on the conversation
+ * (docs/GLOSSARY.md, Status).
+ */
 export type Status = "running" | "success" | "stopped" | "error";
 
 export class ManagedQuery {
@@ -125,6 +124,8 @@ export class ManagedQuery {
       this.abortController.abort();
     }, config.timeoutMs);
 
+    // done never rejects, so shutdown and the process manager can await it
+    // without a try/catch. A failure inside run() is logged here instead.
     this.done = this.run(prompt).catch((err) => {
       console.error(
         `ManagedQuery internal error for ${conversationId}:${id}:`,
@@ -161,6 +162,7 @@ export class ManagedQuery {
     return this.status === "running";
   }
 
+  /** Calls fn once the query is terminal. Nothing calls this. */
   fin(fn: () => void): void {
     if (!this.inProgress) {
       fn();
@@ -169,11 +171,20 @@ export class ManagedQuery {
     }
   }
 
+  /** Aborts the SDK query; run() records the prompt as stopped. */
   stop(): void {
     this.abortController.abort();
   }
 
+  /**
+   * Reads the SDK query up to its first result event, then makes the
+   * terminal write. Every path ends in exactly one terminal write: success
+   * or error from the result event, stopped when aborted, error when the
+   * SDK throws or ends without a result event.
+   */
   private async run(prompt: string): Promise<void> {
+    // Starts as the resumed session, so a prompt that gets no result event
+    // leaves the conversation's session ID as it was.
     let resultSessionId = this.resumeSessionId ?? "";
 
     try {
@@ -252,7 +263,8 @@ export class ManagedQuery {
       clearTimeout(this.timeoutId);
 
       if (this.status === "running") {
-        // Iterator ended without a terminal `result` event (defensive).
+        // The SDK ended without a result event. Recorded as an error so the
+        // message never stays running.
         this.status = "error";
         this.error = "Query ended without a terminal result event";
       }
@@ -262,6 +274,11 @@ export class ManagedQuery {
     }
   }
 
+  /**
+   * The terminal write: the message's status and content, the
+   * conversation's status and session ID, then the SSE event. updated_at is
+   * left alone, so the sidebar stays ordered by when prompts were sent.
+   */
   private async persistTerminal(sessionId: string): Promise<void> {
     const finalContent =
       this.status === "success"
@@ -270,9 +287,8 @@ export class ManagedQuery {
           ? `Error: ${this.error ?? "unknown"}`
           : "(stopped)";
 
-    // By the time persistTerminal runs, this.status is guaranteed not
-    // to be "running" (the run() method's finally block ensures it).
-    // TS can't track that across the async boundary, so we assert.
+    // run()'s finally block has already replaced "running"; the cast tells
+    // TypeScript so.
     const terminal = this.status as Exclude<Status, "running">;
     const dbStatus: "complete" | "stopped" | "error" =
       terminal === "success" ? "complete" : terminal;

@@ -49,7 +49,9 @@ Comments are plain, declarative statements: what this code is for, the
 constraint that isn't obvious, and why it works this way. Leave out
 history and contrast ("no relay", "v2", "the table is gone"), punchy
 fragments ("No X, no Y", "and that's it"), and summaries of the whole
-system in a file header. History belongs in `docs/` or in git.
+system in a file header. History belongs in `docs/` or in git. Don't
+explain language mechanics (what a closure or `await` does) or restate
+what the code plainly shows; write for a reader who knows TypeScript.
 
 `docs/GLOSSARY.md` pins down the words this codebase uses in more than one
 sense ("query", "message", "status", "result", "session"). A change that

@@ -25,6 +25,10 @@ function buildPool(): Pool {
   return new Pool({ connectionString: url });
 }
 
+/**
+ * The one Drizzle handle, built on first use rather than at import, so
+ * importing a module that uses the database does not need DATABASE_URL.
+ */
 export function getDb(): NodePgDatabase<typeof schema> {
   if (!db) {
     pool = buildPool();

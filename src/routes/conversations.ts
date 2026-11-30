@@ -36,7 +36,7 @@ export function conversationRouter(processManager: ProcessManager): Router {
     res.status(404).json({ error: `Conversation not found: ${id}` });
   });
 
-  /** List all conversations, most recent first. */
+  /** The sidebar list: the 50 most recently sent-to conversations. */
   router.get("/", async (_req, res) => {
     try {
       const rows = await repository.listConversations();
@@ -47,7 +47,11 @@ export function conversationRouter(processManager: ProcessManager): Router {
     }
   });
 
-  /** Get messages for a conversation. */
+  /**
+   * Every message in a conversation. This is also the catch-up path: the
+   * phone re-renders from it whenever the event stream may have missed
+   * something. An unknown conversation returns an empty list.
+   */
   router.get("/:id/messages", async (req, res) => {
     try {
       const conversationId = req.params.id as string;
@@ -89,13 +93,13 @@ export function conversationRouter(processManager: ProcessManager): Router {
     }
   }
 
-  /** Send the first message of a new conversation. */
+  /** Starts a conversation with its first prompt. Registered before /:id/messages, so "new" never reaches the :id check. */
   router.post("/new/messages", (req, res) => startPrompt(undefined, req, res));
 
-  /** Send a message to an existing conversation. */
+  /** Sends a prompt to an existing conversation. */
   router.post("/:id/messages", (req, res) => startPrompt(req.params.id as string, req, res));
 
-  /** Stop an active prompt. */
+  /** Aborts the active prompt. Replies without waiting: the stopped bubble arrives through SSE or the next sync. */
   router.post("/:id/stop", (req, res) => {
     const conversationId = req.params.id as string;
     const stopped = processManager.stop(conversationId);
@@ -107,7 +111,10 @@ export function conversationRouter(processManager: ProcessManager): Router {
     }
   });
 
-  /** Get conversation status (running, idle, etc.). */
+  /**
+   * `running` if the conversation has an active prompt, otherwise its stored
+   * status, plus the session ID. The phone does not call this.
+   */
   router.get("/:id/status", async (req, res) => {
     const conversationId = req.params.id as string;
     const running = processManager.isRunning(conversationId);
