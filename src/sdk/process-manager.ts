@@ -16,7 +16,7 @@ import { ConversationBusyError, ConversationNotFoundError } from "./prompt_error
 const TITLE_MAX_LEN = 40;
 
 /** Where prompts run when DEFAULT_CWD is not set. */
-const FALLBACK_CWD = "/home/nick/learning/social_media";
+const FALLBACK_CWD = "/home/nick/tools/pocket_claude_workspace";
 
 export interface ProcessManagerConfig extends ManagedQueryConfig {
   /** The directory every prompt runs in. */

@@ -7,7 +7,7 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
-      - /home/nick/learning/social_media:/home/nick/learning/social_media
+      - /home/nick/tools/pocket_claude_workspace:/home/nick/tools/pocket_claude_workspace
       - /home/nick/.claude:/home/nick/.claude
       - /home/nick/.claude.json:/home/nick/.claude.json
       - ./config:/app/config:ro
@@ -16,7 +16,7 @@ services:
     environment:
       - HOME=/home/nick
       - NODE_ENV=production
-      - DEFAULT_CWD=/home/nick/learning/social_media
+      - DEFAULT_CWD=/home/nick/tools/pocket_claude_workspace
       # The passthrough service on the host, which the phone system prompt
       # tells the agent to reach through $PASSTHROUGH_URL.
       - PASSTHROUGH_URL=http://host.docker.internal:8191

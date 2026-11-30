@@ -230,6 +230,14 @@ The agent can reach only what is bind-mounted in:
   session transcripts that `resume` reads)
 - `./config` read-only (the phone system prompt)
 
+`DEFAULT_CWD` is a directory of its own outside the checkout, so phone
+sessions do not see the repo's files or git state. Claude Code files a
+project's memory and session transcripts under `~/.claude/projects/` in a
+folder named from the working directory's path. Changing `DEFAULT_CWD`
+therefore needs that folder renamed to the new path's name in the same
+deploy; otherwise every stored `session_id` fails to resume and the memory
+stops loading.
+
 The agent runs with `bypassPermissions`. The container boundary limits its
 filesystem reach to those mounts; its network access is not restricted.
 
