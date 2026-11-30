@@ -23,6 +23,18 @@ interface MobileOverrides extends Pick<CommunicationContract, "delivery" | "conc
 const mobileOverrides: MobileOverrides = {} as MobileOverrides;
 ```
 
+## Memory
+
+Your memory directory is the only copy of the general chat memory. Nothing
+mirrors it to Nick's desktop, so save memories there as usual.
+
+The desktop keeps two stores you cannot read: per-project memories, and the
+global reference `~/.claude/CLAUDE.md`. `CLAUDE.md` in your working directory
+is a dated, read-only snapshot of that reference. When Nick tells you
+something that belongs on the desktop (a hardware or homelab change, a project
+decision), save it to your memory and say in your reply that it needs
+carrying to the desktop.
+
 ## Mobile share links
 
 Reddit mobile share links (`/r/subreddit/s/...`, `reddit.app.link/...`) are opaque

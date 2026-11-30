@@ -1,4 +1,4 @@
-.PHONY: help dev build start stop restart logs clean sync-claude docker-up docker-down docker-logs docker-rebuild docker-shell db-up db-down db-logs db-generate test-db test-e2e
+.PHONY: help dev build start stop restart logs clean sync-claude sync-phone docker-up docker-down docker-logs docker-rebuild docker-shell db-up db-down db-logs db-generate test-db test-e2e
 
 # ============================================================================
 # HELP
@@ -25,7 +25,8 @@ help:
 	@echo "  make docker-shell      Shell into running container"
 	@echo ""
 	@echo "Utilities"
-	@echo "  make sync-claude       Sync phone CLAUDE.md from global"
+	@echo "  make sync-claude       Build phone prompt + reference snapshot locally"
+	@echo "  make sync-phone        Build both, copy them to dock01, restart"
 	@echo "  make clean             Remove dist/ and node_modules/"
 
 # ============================================================================
@@ -71,6 +72,11 @@ build:
 # DOCKER (production stack on dock01: hits pg01)
 # ============================================================================
 
+# Where `make sync-phone` copies the phone prompt and the reference snapshot.
+DEPLOY_HOST ?= nick@10.20.0.110
+DEPLOY_DIR ?= tools/pocket_claude
+PHONE_WORKSPACE ?= /home/nick/tools/pocket_claude_workspace
+
 docker-up:
 	docker compose up -d --build
 
@@ -95,6 +101,16 @@ sync-claude:
 	@sed -i '1{/^---$$/!q};1,/^---$$/d' config/CLAUDE.md
 	@cat config/phone-additions.md >> config/CLAUDE.md
 	@echo "Synced config/CLAUDE.md from ~/.claude/output-styles/personal.md (frontmatter stripped, phone overrides appended)"
+	@{ sed "s/@DATE@/$$(date +%F)/" config/reference-header.md; cat ~/.claude/CLAUDE.md; } > config/reference-snapshot.md
+	@echo "Built config/reference-snapshot.md from ~/.claude/CLAUDE.md"
+
+# The phone prompt is read at server startup, so the restart is what applies
+# it; a prompt running at that moment is cut off. The snapshot is read per
+# query from the working directory.
+sync-phone: sync-claude
+	scp -q config/CLAUDE.md $(DEPLOY_HOST):$(DEPLOY_DIR)/config/CLAUDE.md
+	scp -q config/reference-snapshot.md $(DEPLOY_HOST):$(PHONE_WORKSPACE)/CLAUDE.md
+	ssh $(DEPLOY_HOST) 'cd $(DEPLOY_DIR) && docker compose restart pocket-claude'
 
 clean:
 	rm -rf dist node_modules

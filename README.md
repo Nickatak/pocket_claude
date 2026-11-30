@@ -88,9 +88,13 @@ missing. It is gitignored, so a fresh clone does not have it:
 make sync-claude
 ```
 
-`make sync-claude` needs `~/.claude/output-styles/personal.md` on the machine
-it runs on. If the deploy host does not have that file, run it elsewhere and
-copy `config/CLAUDE.md` over.
+`make sync-claude` needs `~/.claude/output-styles/personal.md` and
+`~/.claude/CLAUDE.md` on the machine it runs on; it also builds
+`config/reference-snapshot.md` from the second. If the deploy host does not
+have those files, run `make sync-phone` on a machine that does: it builds
+both, copies them to the deploy host (`DEPLOY_HOST`, `DEPLOY_DIR`,
+`PHONE_WORKSPACE` in the Makefile) and restarts the container. See
+"Phone system prompt" and "Memory" in `docs/ARCHITECTURE.md`.
 
 ### Local development
 

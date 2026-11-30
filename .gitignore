@@ -13,3 +13,4 @@ config/CLAUDE.md
 .claude/
 scratch/
 test-results/
+config/reference-snapshot.md
