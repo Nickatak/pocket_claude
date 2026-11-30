@@ -17,3 +17,6 @@ services:
       - HOME=/home/nick
       - NODE_ENV=production
       - DEFAULT_CWD=/home/nick/learning/social_media
+      # The passthrough service on the host, which the phone system prompt
+      # tells the agent to reach through $PASSTHROUGH_URL.
+      - PASSTHROUGH_URL=http://host.docker.internal:8191

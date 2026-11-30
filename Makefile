@@ -74,9 +74,8 @@ docker-shell:
 sync-claude:
 	@cp ~/.claude/output-styles/personal.md config/CLAUDE.md
 	@sed -i '1{/^---$$/!q};1,/^---$$/d' config/CLAUDE.md
-	@sed -i 's/localhost:8191/host.docker.internal:8191/g' config/CLAUDE.md
 	@cat config/phone-additions.md >> config/CLAUDE.md
-	@echo "Synced config/CLAUDE.md from ~/.claude/output-styles/personal.md (frontmatter stripped, passthrough host patched, phone overrides appended)"
+	@echo "Synced config/CLAUDE.md from ~/.claude/output-styles/personal.md (frontmatter stripped, phone overrides appended)"
 
 clean:
 	rm -rf dist node_modules

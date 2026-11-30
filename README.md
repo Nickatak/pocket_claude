@@ -21,9 +21,8 @@ routes are not tested.
   no race-prone in-flight state. Tool activity is not shown.
 - Conversation persistence with SDK session resumption across prompts
 - Phone-tuned system prompt - `make sync-claude` pulls your Claude Code
-  output style (`~/.claude/output-styles/personal.md`), rewrites the
-  passthrough host for use inside the container, appends mobile overrides
-  from `config/phone-additions.md`, and the result rides every SDK call as
+  output style (`~/.claude/output-styles/personal.md`), appends mobile
+  overrides from `config/phone-additions.md`, and the result rides every SDK call as
   `systemPrompt.append`. Your behavior contract carries over from desktop;
   fields whose value depends on you being at a keyboard get re-specified.
 - Stop/abort running agents on demand
