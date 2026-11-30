@@ -45,6 +45,14 @@ function registerProcess(conversationId: string, proc: ChildProcess): void {
 Inline comments only when a specific line is non-obvious - but if you need a lot
 of inline comments, the code is probably too clever. Simplify first, comment second.
 
+`docs/GLOSSARY.md` pins down the words this codebase uses in more than one
+sense ("query", "message", "status", "result", "session"). A change that
+adds such a term, renames one, or changes what one means updates the
+glossary in the same commit. A new status value, a renamed function the
+glossary names, or a new kind of SSE event all count. Use the glossary's
+qualified names in code comments and docs where a bare word would be
+ambiguous.
+
 ## Dependencies
 
 Minimal. Every dependency must be justified - what does it give us that we can't

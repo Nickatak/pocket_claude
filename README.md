@@ -52,7 +52,9 @@ lab subnet) are the author's own.
   state), REST for commands and reconnect catch-up
 - Vanilla PWA frontend, no framework
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full picture.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full picture, and
+[docs/GLOSSARY.md](docs/GLOSSARY.md) for what words like "query", "message"
+and "status" mean in this codebase.
 
 ## Prerequisites
 
