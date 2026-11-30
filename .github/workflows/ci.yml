@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  # The project has no tests and no linter. The static check is the
+  # TypeScript compiler in strict mode.
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Same Node version as the Dockerfile's base image.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.15.0"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build
+        run: npm run build
+
+  image:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: pocket_claude_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U ci -d pocket_claude_ci"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -t pocket-claude:ci .
+
+      # Starting the server applies every migration in drizzle/ to an empty
+      # Postgres 17 and then listens. A fresh database has no conversations,
+      # so the list endpoint must answer with an empty array. No prompt is
+      # sent: that would need a Claude subscription.
+      #
+      # config/CLAUDE.md is gitignored and read at startup; the server exits
+      # without it, so an empty one stands in.
+      - name: Start the server and request the API
+        run: |
+          mkdir -p ci-config && : > ci-config/CLAUDE.md
+          docker run -d --name app --network host \
+            -v "$PWD/ci-config:/app/config:ro" \
+            -e DATABASE_URL=postgres://ci:ci@127.0.0.1:5432/pocket_claude_ci \
+            pocket-claude:ci
+
+          body=""
+          for attempt in $(seq 1 30); do
+            if body=$(curl -fsS http://127.0.0.1:9800/api/conversations); then
+              break
+            fi
+            sleep 1
+          done
+
+          docker logs app
+          echo "response: $body"
+          test "$body" = "[]"
