@@ -67,15 +67,21 @@ const eslintConfig = defineConfig([
     languageOptions: { globals: globals.node },
   },
 
-  // Frontend: one plain script loaded by a <script> tag, no modules and no build step.
-  // `marked` is the global defined by the CDN script that index.html loads before it.
+  // Frontend: plain scripts loaded by <script> tags, no modules and no build step.
+  // `marked` and `DOMPurify` are the globals of the /vendor scripts index.html loads first.
   {
     files: ["public/**/*.js"],
     extends: [js.configs.recommended],
     languageOptions: {
       sourceType: "script",
-      globals: { ...globals.browser, marked: "readonly" },
+      globals: { ...globals.browser, marked: "readonly", DOMPurify: "readonly" },
     },
+  },
+
+  // app.js also uses renderMarkdown, which markdown.js (loaded before it) defines.
+  {
+    files: ["public/app.js"],
+    languageOptions: { globals: { renderMarkdown: "readonly" } },
   },
 
   // This file.

@@ -20,6 +20,19 @@ import { tokenExpiryRouter } from "./routes/token_expiry";
 const PORT = parseInt(process.env.PORT || "9800", 10);
 
 /**
+ * The browser builds of the two libraries the page renders replies with,
+ * served from node_modules so the phone gets the lockfile's versions and
+ * the tests run the same files. Listed one by one rather than exposing
+ * node_modules.
+ */
+const NODE_MODULES = path.join(__dirname, "..", "node_modules");
+
+const VENDOR_FILES: Record<string, string> = {
+  "marked.min.js": path.join(NODE_MODULES, "marked", "marked.min.js"),
+  "purify.min.js": path.join(NODE_MODULES, "dompurify", "dist", "purify.min.js"),
+};
+
+/**
  * Built after startup config is read, because the token-expiry route
  * needs the date and has to be mounted before the SPA fallback below,
  * which would otherwise answer it with index.html.
@@ -31,6 +44,12 @@ function buildApp(tokenExpiresAt: Date | null): Express {
 
   // Static frontend (PWA)
   app.use(express.static(path.join(__dirname, "..", "public")));
+
+  for (const [name, file] of Object.entries(VENDOR_FILES)) {
+    app.get(`/vendor/${name}`, (_req, res) => {
+      res.sendFile(file);
+    });
+  }
 
   // API routes
   app.use("/api/conversations", conversationRouter);

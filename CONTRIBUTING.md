@@ -72,7 +72,9 @@ test framework, no mocking library.
 - `npm run typecheck` covers `tests/` too, so a test that imports something
   that no longer exists fails the check instead of rotting quietly.
 
-Covered today: the SSE emitter and the token-expiry check. Not covered: the
+Covered today: the SSE emitter, the token-expiry check, and reply rendering
+(`tests/markdown.test.ts` runs `public/markdown.js` in jsdom with the real
+marked and DOMPurify). Not covered: the
 message lifecycle (`ManagedQuery`), the process manager and the HTTP routes.
 Those import the SDK and the database handle directly, so testing them without
 a network needs a seam that does not exist yet.

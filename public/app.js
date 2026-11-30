@@ -115,7 +115,7 @@ function renderMessage(msg) {
     div.innerHTML = 'Thinking<span class="thinking-dots"></span>';
   } else {
     div.classList.add(msg.status);
-    div.innerHTML = marked.parse(msg.content || "");
+    div.innerHTML = renderMarkdown(msg.content);
   }
 
   messagesContainer.appendChild(div);
@@ -138,7 +138,7 @@ function applyTerminal(messageId, status, content) {
 
   bubble.classList.remove("running");
   bubble.classList.add(status);
-  bubble.innerHTML = marked.parse(content || "");
+  bubble.innerHTML = renderMarkdown(content);
   scrollToBottom();
   syncProcessingButtons();
 }

@@ -218,7 +218,13 @@ The container runs as UID 1000 because Claude Code refuses
 
 Mobile-first PWA. Phone is the primary (and probably only) client. Vanilla
 JS, no framework, no build step. Markdown in assistant messages is rendered
-with `marked`, loaded from a CDN at a pinned version.
+by `renderMarkdown()` in `public/markdown.js`: `marked` turns it into HTML and
+DOMPurify sanitises that before it goes into the page. Replies can carry text
+from any page the agent fetched, and marked alone passes raw HTML through and
+turns `[x](javascript:...)` into a live link, so without the sanitiser a reply
+could run script with access to the prompt API. Both libraries are ordinary
+pinned dependencies, served by the app at `/vendor/marked.min.js` and
+`/vendor/purify.min.js` from `node_modules`; nothing loads from a CDN.
 
 ### Message rendering
 

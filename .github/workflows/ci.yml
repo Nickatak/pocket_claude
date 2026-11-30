@@ -93,6 +93,15 @@ jobs:
           echo "token-expiry: $expiry"
           test "$expiry" = '{"state":"unknown","expiresAt":null,"daysLeft":null}'
 
+          # The page renders replies with these two libraries, served from
+          # node_modules. An unknown path would get index.html with a 200
+          # from the SPA fallback, so check the content type too.
+          for file in marked.min.js purify.min.js; do
+            type=$(curl -fsS -o /dev/null -w '%{content_type}' http://127.0.0.1:9800/vendor/$file)
+            echo "/vendor/$file: $type"
+            case "$type" in *javascript*) ;; *) exit 1;; esac
+          done
+
       # A prompt whose process was killed outright (no shutdown handler)
       # is left `running` in the database. The next startup must mark it
       # stopped, and leave finished messages alone. The first step's boot
