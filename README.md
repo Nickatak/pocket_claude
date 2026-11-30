@@ -105,12 +105,13 @@ load `.env` on its own, which is what the `set -a` line is for.
 ### Checks
 
 ```bash
+npm run lint         # eslint (npm run lint:fix applies the spacing rules)
 npm run typecheck    # tsc --noEmit
 npm run build        # tsc to dist/
 ```
 
-CI runs both on every push to `main`, then builds the Docker image, starts it
-against an empty Postgres and requests the API. There are no tests.
+CI runs all three on every push to `main`, then builds the Docker image, starts
+it against an empty Postgres and requests the API. There are no tests.
 
 ### Database changes
 

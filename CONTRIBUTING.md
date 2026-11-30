@@ -70,3 +70,6 @@ a working build first, then add tests.
 - No `any` unless absolutely unavoidable, and if so, comment why.
 - Prefer `interface` over `type` for object shapes (consistency, not dogma).
 - No default exports - named exports only.
+- Code is laid out in paragraphs: a blank line between logical steps, never
+  two, no line-length limit. `npm run lint` enforces the cases a tool can
+  decide (`eslint.config.mjs`); `npm run lint:fix` applies them.

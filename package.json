@@ -8,6 +8,8 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
+    "lint": "eslint",
+    "lint:fix": "eslint --fix",
     "db:generate": "drizzle-kit generate"
   },
   "keywords": [],
@@ -24,11 +26,16 @@
     "pg": "^8.13.0"
   },
   "devDependencies": {
+    "@eslint/js": "9.39.5",
+    "@stylistic/eslint-plugin": "6.0.1",
     "@types/express": "^5.0.6",
     "@types/node": "^25.5.0",
     "@types/pg": "^8.11.10",
     "drizzle-kit": "^0.31.10",
+    "eslint": "9.39.5",
+    "globals": "14.0.0",
     "tsx": "^4.21.0",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "typescript-eslint": "8.74.0"
   }
 }

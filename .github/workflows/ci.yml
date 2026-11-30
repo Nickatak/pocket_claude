@@ -7,9 +7,9 @@ on:
     branches: [main]
 
 jobs:
-  # The project has no tests and no linter. The static check is the
+  # The project has no tests yet. The static checks are ESLint and the
   # TypeScript compiler in strict mode.
-  typecheck:
+  check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -22,6 +22,11 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      # ESLint and its plugins are pinned to exact versions in package.json,
+      # and the rule sets are named in eslint.config.mjs.
+      - name: Lint
+        run: npm run lint
 
       - name: Typecheck
         run: npm run typecheck
