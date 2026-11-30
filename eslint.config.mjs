@@ -62,9 +62,16 @@ const eslintConfig = defineConfig([
 
   // Server: TypeScript, compiled to CommonJS and run on Node.
   {
-    files: ["src/**/*.ts", "tests/**/*.ts", "drizzle.config.ts"],
+    files: ["src/**/*.ts", "tests/**/*.ts", "drizzle.config.ts", "playwright.config.ts"],
     extends: [js.configs.recommended, tseslint.configs.recommended],
     languageOptions: { globals: globals.node },
+  },
+
+  // Playwright reads a fixture's dependencies from its destructured first parameter, so a
+  // fixture that depends on nothing has to take `{}`.
+  {
+    files: ["tests/e2e/**/*.ts"],
+    rules: { "no-empty-pattern": ["error", { allowObjectPatternsAsParameters: true }] },
   },
 
   // Frontend: plain scripts loaded by <script> tags, no modules and no build step.

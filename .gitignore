@@ -12,3 +12,4 @@ pmbootstrap-venv/
 config/CLAUDE.md
 .claude/
 scratch/
+test-results/

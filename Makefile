@@ -1,4 +1,4 @@
-.PHONY: help dev build start stop restart logs clean sync-claude docker-up docker-down docker-logs docker-rebuild docker-shell db-up db-down db-logs db-generate test-db
+.PHONY: help dev build start stop restart logs clean sync-claude docker-up docker-down docker-logs docker-rebuild docker-shell db-up db-down db-logs db-generate test-db test-e2e
 
 # ============================================================================
 # HELP
@@ -13,6 +13,7 @@ help:
 	@echo "  make db-logs           Stream dev DB logs"
 	@echo "  make db-generate       Generate a migration from schema changes"
 	@echo "  make test-db           Run the database tests against a throwaway Postgres"
+	@echo "  make test-e2e          Run the browser tests (Playwright) against a throwaway Postgres"
 	@echo "  make dev               Run dev server (tsx watch, hot reload)"
 	@echo "  make build             Build TypeScript to dist/"
 	@echo ""
@@ -51,6 +52,14 @@ test-db:
 	@until docker exec pocket-claude-test-db pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; do sleep 1; done
 	@TEST_DATABASE_URL=postgres://postgres:test@127.0.0.1:5544/postgres npm run test:db; \
 		status=$$?; docker stop pocket-claude-test-db >/dev/null; exit $$status
+
+# The end-to-end tests, the same way, on port 5545 so both can run at once.
+# Chromium comes from `npx playwright install chromium`, once per machine.
+test-e2e:
+	@docker run -d --rm --name pocket-claude-test-e2e-db -e POSTGRES_PASSWORD=test -p 5545:5432 postgres:17 >/dev/null
+	@until docker exec pocket-claude-test-e2e-db pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; do sleep 1; done
+	@TEST_DATABASE_URL=postgres://postgres:test@127.0.0.1:5545/postgres npm run test:e2e; \
+		status=$$?; docker stop pocket-claude-test-e2e-db >/dev/null; exit $$status
 
 dev:
 	npm run dev
