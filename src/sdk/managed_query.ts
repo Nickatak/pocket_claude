@@ -32,6 +32,14 @@ import { getAccessToken } from "./auth";
 const PROMPT_TIMEOUT_MS = 10 * 60 * 1000;
 
 /**
+ * Every prompt runs on this model, pinned so the phone agent does not
+ * change when the CLI's default does. Opus 5.5 needs Claude Code 2.1.280
+ * or newer: an older CLI gets a 400 `claude_code_version_too_old` from
+ * the API, which is why the SDK is pinned to a release that ships one.
+ */
+const MODEL = "claude-opus-5-5";
+
+/**
  * Phone-specific CLAUDE.md loaded at startup. Built by `make
  * sync-claude` from the desktop output style with the mobile overrides
  * in config/phone-additions.md appended. Injected via
@@ -49,9 +57,13 @@ const PHONE_CLAUDE_MD = fs.readFileSync(
  * the SDK's runtime detection sometimes picks the musl binary, which
  * fails to exec on glibc. Force the glibc binary when it's present.
  *
- * Inert on the locked SDK version (0.2.109): that release ships no
- * per-platform packages, so the path below does not exist, the option
- * stays unset, and the SDK runs the cli.js bundled in its own package.
+ * Live again on the locked SDK version (0.3.332), which spawns a native
+ * binary from a per-platform optional package. The lockfile entries
+ * carry no libc field, so `npm ci` in the image installs both the glibc
+ * and the musl package, and the musl binary cannot exec on the Debian
+ * base image. The path below exists there and the option points at it,
+ * but it is redundant: with the option unset, 0.3.332 picks the glibc
+ * binary on its own (both checked in the image on 2026-11-29).
  */
 const claudeGlibcBinary = path.resolve(
   __dirname,
@@ -158,6 +170,7 @@ export class ManagedQuery {
       await getAccessToken();
 
       const options: Record<string, unknown> = {
+        model: MODEL,
         cwd: this.cwd,
         abortController: this.abortController,
         permissionMode: "bypassPermissions",
@@ -178,7 +191,7 @@ export class ManagedQuery {
       }
 
       console.log(
-        `[mq] starting query conv=${this.conversationId} msg=${this.id} cwd=${this.cwd} hasResume=${!!this.resumeSessionId} hasGlibcPath=${!!pathToClaudeCodeExecutable}`,
+        `[mq] starting query conv=${this.conversationId} msg=${this.id} model=${MODEL} cwd=${this.cwd} hasResume=${!!this.resumeSessionId} hasGlibcPath=${!!pathToClaudeCodeExecutable}`,
       );
 
       const sdk = query({ prompt, options });
@@ -191,7 +204,14 @@ export class ManagedQuery {
           result?: string;
           errors?: string[];
           session_id?: string;
+          modelUsage?: Record<string, unknown>;
         };
+
+        // The models that actually answered, so the logs show whether
+        // the pin took effect.
+        console.log(
+          `[mq] result conv=${this.conversationId} msg=${this.id} subtype=${resultEvent.subtype} models=${Object.keys(resultEvent.modelUsage ?? {}).join(",")}`,
+        );
 
         if (resultEvent.session_id) {
           resultSessionId = resultEvent.session_id;

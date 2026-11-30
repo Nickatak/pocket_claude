@@ -30,7 +30,7 @@ dock01: app container (serves UI + runs SDK queries)
   |  spawns                     |  Postgres connection
   v                             v
 Claude Agent SDK             pg01: Postgres 17
-(bundled CLI subprocess,      (pocket_claude DB,
+(native CLI subprocess,       (pocket_claude DB,
  host fs via bind mounts)      owned by pocket_claude_app role)
 ```
 
@@ -271,12 +271,12 @@ adding new rules, not relaxing existing ones.
 ACL is the auth layer. Anyone who can reach port 9800 can run prompts with
 `bypassPermissions` on the mounted directories.
 
-**Claude subscription:** the SDK's bundled CLI reads OAuth tokens from the
+**Claude subscription:** the CLI the SDK spawns reads OAuth tokens from the
 bind-mounted `~/.claude/.credentials.json`. `src/sdk/auth.ts` runs before
 every query: if the access token expires within 60 seconds it refreshes it
 against Anthropic's token endpoint and rewrites the file atomically. The SDK
-has a `getOAuthToken` callback meant for this, but as of SDK 0.2.109 the
-bundled CLI never invokes it for the TypeScript SDK entrypoint, which is why
+has a `getOAuthToken` callback meant for this, but as of SDK 0.3.332 the
+CLI never invokes it for the TypeScript SDK entrypoint, which is why
 the refresh lives in this app.
 
 ## SDK Integration
@@ -289,6 +289,8 @@ endpoint and the shutdown handler can find them.
 
 ### SDK configuration
 
+- `model: claude-opus-5-5`, pinned in `managed_query.ts`. It needs Claude
+  Code 2.1.280 or newer, so the SDK is pinned to 0.3.332, which ships 2.1.332
 - `permissionMode: bypassPermissions`
 - `abortController` passed to the SDK - stop, timeout and shutdown all abort through it
 - `resume` set to the stored session ID when the conversation has one

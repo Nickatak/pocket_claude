@@ -24,9 +24,9 @@ RUN apt-get update && \
     rm -rf /var/lib/apt/lists/*
 
 # Claude Code CLI on PATH, for use from a shell in the container. The SDK
-# does not spawn this copy: as of 0.2.109 it runs the cli.js bundled in
-# its own package. Pinned to the version the deployed image was running
-# when the pin was added, so a rebuild does not change it.
+# does not spawn this copy: as of 0.3.332 it runs the native binary from
+# its own per-platform package. Pinned to the version the deployed image
+# was running when the pin was added, so a rebuild does not change it.
 RUN npm install -g @anthropic-ai/claude-code@2.1.126
 
 WORKDIR /app

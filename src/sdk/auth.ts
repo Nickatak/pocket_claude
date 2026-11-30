@@ -6,11 +6,11 @@
  * atomically before returning.
  *
  * Called from ManagedQuery.run() before each query() invocation. The
- * SDK's bundled CLI reads the credentials file at startup; ensuring the
+ * CLI the SDK spawns reads the credentials file at startup; ensuring the
  * file is fresh before spawning means the CLI sees a valid token. The
- * SDK does expose a `getOAuthToken` callback option, but the bundled
- * CLI gates delegation on an entrypoint allowlist that excludes
- * `sdk-ts`, so that path is dead for our use.
+ * SDK does expose a `getOAuthToken` callback option, but the CLI gates
+ * delegation on an entrypoint allowlist that excludes `sdk-ts`, so that
+ * path is dead for our use.
  *
  * There is no recovery path in the app for a failed refresh (for
  * example a revoked or missing refresh token): the query fails with the
