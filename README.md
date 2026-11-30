@@ -112,10 +112,11 @@ load `.env` on its own, which is what the `set -a` line is for.
 npm run lint         # eslint (npm run lint:fix applies the spacing rules)
 npm run typecheck    # tsc --noEmit, over src/ and tests/
 npm test             # node:test, no database or network needed
+make test-db         # database tests, against a throwaway Postgres 17 in Docker
 npm run build        # tsc to dist/
 ```
 
-CI runs all four on every push to `main`, then builds the Docker image, starts
+CI runs all five on every push to `main`, then builds the Docker image, starts
 it against an empty Postgres and requests the API.
 
 ### Database changes

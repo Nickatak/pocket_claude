@@ -61,6 +61,14 @@ file is getting long, that's a design signal, not a formatting problem.
 Tests live in `tests/` and run with Node's built-in runner (`npm test`). No
 test framework, no mocking library.
 
+Tests that need Postgres live in `tests/db/` and run with `make test-db`,
+which starts a throwaway Postgres 17 in Docker, runs `npm run test:db`
+against it and removes it. Each test file creates its own database through
+`tests/db/test_database.ts` and drops it when done. They are pointed at a
+server by `TEST_DATABASE_URL`, never `DATABASE_URL`, and refuse anything that
+is not local, so a test run cannot touch a real database. The SQL and the
+migrations are what these test, so there is no fake database.
+
 - Every test asserts a behavior a user of the module depends on. A test that
   cannot fail when the code is wrong is worse than no test.
 - Hand-written fakes instead of mocks, and no network: the listener in
@@ -74,8 +82,9 @@ test framework, no mocking library.
 
 Covered today: the SSE emitter, the token-expiry check, how a result event
 becomes a reply or an error, and reply rendering (`tests/markdown.test.ts`
-runs `public/markdown.js` in jsdom with the real marked and DOMPurify). Not
-covered yet: the database layer, the rest of the message lifecycle
+runs `public/markdown.js` in jsdom with the real marked and DOMPurify), the
+migrations and the repository (`tests/db/`). Not covered yet: the rest of the
+message lifecycle
 (`ManagedQuery`), the process manager, the HTTP routes, startup and shutdown,
 and the frontend. `scratch/TEST_PLAN.md` (untracked) lists them.
 

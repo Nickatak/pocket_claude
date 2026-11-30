@@ -1,4 +1,4 @@
-.PHONY: help dev build start stop restart logs clean sync-claude docker-up docker-down docker-logs docker-rebuild docker-shell db-up db-down db-logs db-generate
+.PHONY: help dev build start stop restart logs clean sync-claude docker-up docker-down docker-logs docker-rebuild docker-shell db-up db-down db-logs db-generate test-db
 
 # ============================================================================
 # HELP
@@ -12,6 +12,7 @@ help:
 	@echo "  make db-down           Stop local dev Postgres"
 	@echo "  make db-logs           Stream dev DB logs"
 	@echo "  make db-generate       Generate a migration from schema changes"
+	@echo "  make test-db           Run the database tests against a throwaway Postgres"
 	@echo "  make dev               Run dev server (tsx watch, hot reload)"
 	@echo "  make build             Build TypeScript to dist/"
 	@echo ""
@@ -41,6 +42,15 @@ db-logs:
 
 db-generate:
 	npm run db:generate
+
+# The database tests against a throwaway Postgres 17 on port 5544, removed
+# afterwards whether the tests pass or not. Ready means accepting TCP, which
+# the image only does once its first-boot setup has finished.
+test-db:
+	@docker run -d --rm --name pocket-claude-test-db -e POSTGRES_PASSWORD=test -p 5544:5432 postgres:17 >/dev/null
+	@until docker exec pocket-claude-test-db pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; do sleep 1; done
+	@TEST_DATABASE_URL=postgres://postgres:test@127.0.0.1:5544/postgres npm run test:db; \
+		status=$$?; docker stop pocket-claude-test-db >/dev/null; exit $$status
 
 dev:
 	npm run dev

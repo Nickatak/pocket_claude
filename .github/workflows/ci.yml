@@ -7,10 +7,24 @@ on:
     branches: [main]
 
 jobs:
-  # Lint, typecheck (source and tests), unit tests, build. The tests use
-  # hand-written fakes: no database, no network, no Claude subscription.
+  # Lint, typecheck (source and tests), unit tests, database tests, build.
+  # The unit tests use hand-written fakes: no database, no network, no
+  # Claude subscription. The database tests create and drop their own
+  # databases in the Postgres service below.
   check:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
     steps:
       - uses: actions/checkout@v4
 
@@ -33,6 +47,11 @@ jobs:
 
       - name: Test
         run: npm test
+
+      - name: Database tests
+        run: npm run test:db
+        env:
+          TEST_DATABASE_URL: postgres://postgres:test@127.0.0.1:5432/postgres
 
       - name: Build
         run: npm run build
