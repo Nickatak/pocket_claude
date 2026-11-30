@@ -19,17 +19,16 @@
  */
 
 import { randomUUID } from "crypto";
-import fs from "fs";
 import path from "path";
 import { eq } from "drizzle-orm";
 import { existsSync } from "fs";
-import { query } from "@anthropic-ai/claude-agent-sdk";
 import { getDb } from "../db/index";
 import { conversations, messages } from "../db/schema";
 import * as emitter from "../sse/emitter";
 import { resultOutcome, type ResultEvent } from "./result_outcome";
 
-const PROMPT_TIMEOUT_MS = 10 * 60 * 1000;
+/** How long a prompt may run before it is aborted and recorded as stopped. */
+export const PROMPT_TIMEOUT_MS = 10 * 60 * 1000;
 
 /**
  * Every prompt runs on this model, pinned so the phone agent does not
@@ -40,16 +39,27 @@ const PROMPT_TIMEOUT_MS = 10 * 60 * 1000;
 const MODEL = "claude-opus-5-5";
 
 /**
- * Phone-specific CLAUDE.md loaded at startup. Built by `make
- * sync-claude` from the desktop output style with the mobile overrides
- * in config/phone-additions.md appended. Injected via
- * systemPrompt.append so it coexists with project-level CLAUDE.md files
- * in any working directory.
+ * Starts one SDK query and yields its events. In production this is the
+ * SDK's own `query`; tests pass a fake that yields scripted events, throws,
+ * or waits for the abort signal.
  */
-const PHONE_CLAUDE_MD = fs.readFileSync(
-  path.join(__dirname, "..", "..", "config", "CLAUDE.md"),
-  "utf-8",
-);
+export type RunQuery = (params: {
+  prompt: string;
+  options: Record<string, unknown>;
+}) => AsyncIterable<{ type: string }>;
+
+/**
+ * What every ManagedQuery needs from outside: the SDK entry point, the
+ * phone system prompt (sent as systemPrompt.append, so it coexists with
+ * project-level CLAUDE.md files in any working directory), and the prompt
+ * timeout. Passed in rather than imported or read at module load, so the
+ * class can be tested without the SDK or config/CLAUDE.md.
+ */
+export interface ManagedQueryConfig {
+  runQuery: RunQuery;
+  systemPrompt: string;
+  timeoutMs: number;
+}
 
 /**
  * Workaround for an SDK variant-selection bug. On glibc systems where
@@ -87,6 +97,7 @@ export class ManagedQuery {
 
   readonly id: string;
   readonly conversationId: string;
+  private readonly config: ManagedQueryConfig;
   private readonly cwd: string;
   private readonly resumeSessionId?: string;
   private readonly abortController = new AbortController();
@@ -97,12 +108,14 @@ export class ManagedQuery {
   readonly done: Promise<void>;
 
   private constructor(
+    config: ManagedQueryConfig,
     id: string,
     conversationId: string,
     cwd: string,
     resumeSessionId: string | undefined,
     prompt: string,
   ) {
+    this.config = config;
     this.id = id;
     this.conversationId = conversationId;
     this.cwd = cwd;
@@ -110,7 +123,7 @@ export class ManagedQuery {
 
     this.timeoutId = setTimeout(() => {
       this.abortController.abort();
-    }, PROMPT_TIMEOUT_MS);
+    }, config.timeoutMs);
 
     this.done = this.run(prompt).catch((err) => {
       console.error(
@@ -126,6 +139,7 @@ export class ManagedQuery {
    * already exist with status='running'.
    */
   static async create(
+    config: ManagedQueryConfig,
     conversationId: string,
     cwd: string,
     resumeSessionId: string | undefined,
@@ -140,7 +154,7 @@ export class ManagedQuery {
       status: "running",
     });
 
-    return new ManagedQuery(id, conversationId, cwd, resumeSessionId, prompt);
+    return new ManagedQuery(config, id, conversationId, cwd, resumeSessionId, prompt);
   }
 
   get inProgress(): boolean {
@@ -173,7 +187,7 @@ export class ManagedQuery {
         systemPrompt: {
           type: "preset",
           preset: "claude_code",
-          append: PHONE_CLAUDE_MD,
+          append: this.config.systemPrompt,
         },
         settingSources: ["project"],
       };
@@ -190,7 +204,7 @@ export class ManagedQuery {
         `[mq] starting query conv=${this.conversationId} msg=${this.id} model=${MODEL} cwd=${this.cwd} hasResume=${!!this.resumeSessionId} hasGlibcPath=${!!pathToClaudeCodeExecutable}`,
       );
 
-      const sdk = query({ prompt, options });
+      const sdk = this.config.runQuery({ prompt, options });
 
       for await (const event of sdk) {
         if (event.type !== "result") continue;

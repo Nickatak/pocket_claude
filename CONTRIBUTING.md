@@ -75,10 +75,17 @@ test framework, no mocking library.
 Covered today: the SSE emitter, the token-expiry check, how a result event
 becomes a reply or an error, and reply rendering (`tests/markdown.test.ts`
 runs `public/markdown.js` in jsdom with the real marked and DOMPurify). Not
-covered: the rest of the
-message lifecycle (`ManagedQuery`), the process manager and the HTTP routes.
-Those import the SDK and the database handle directly, so testing them without
-a network needs a seam that does not exist yet.
+covered yet: the database layer, the rest of the message lifecycle
+(`ManagedQuery`), the process manager, the HTTP routes, startup and shutdown,
+and the frontend. `scratch/TEST_PLAN.md` (untracked) lists them.
+
+Code that needs the outside world is handed it rather than importing it, so a
+test can hand it a fake. `ManagedQuery` and the process manager get the SDK's
+`query` function, the system prompt and the timeout from
+`createProcessManager()`; the routes get the process manager from `buildApp()`
+in `src/app.ts`; shutdown gets what it closes from `createShutdown()`. Only
+`src/server.ts` wires the real pieces, and importing it starts the server, so
+tests never import it.
 
 ## Style
 
