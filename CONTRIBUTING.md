@@ -58,8 +58,22 @@ file is getting long, that's a design signal, not a formatting problem.
 
 ## Testing
 
-Deferred until the app is stable. This is a small single-user app - we'll reach
-a working build first, then add tests.
+Tests live in `tests/` and run with Node's built-in runner (`npm test`). No
+test framework, no mocking library.
+
+- Every test asserts a behavior a user of the module depends on. A test that
+  cannot fail when the code is wrong is worse than no test.
+- Hand-written fakes instead of mocks, and no network: the token endpoint in
+  `tests/auth.test.ts` is a small class, not a patched library.
+- Production code is not bent to make a test pass. If something cannot be
+  tested as written, that is a design finding to raise, not to work around.
+- `npm run typecheck` covers `tests/` too, so a test that imports something
+  that no longer exists fails the check instead of rotting quietly.
+
+Covered today: the SSE emitter and the OAuth token refresh. Not covered: the
+message lifecycle (`ManagedQuery`), the process manager and the HTTP routes.
+Those import the SDK and the database handle directly, so testing them without
+a network needs a seam that does not exist yet.
 
 ## Style
 

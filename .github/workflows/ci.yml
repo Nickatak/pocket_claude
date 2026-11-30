@@ -7,8 +7,8 @@ on:
     branches: [main]
 
 jobs:
-  # The project has no tests yet. The static checks are ESLint and the
-  # TypeScript compiler in strict mode.
+  # Lint, typecheck (source and tests), unit tests, build. The tests use
+  # hand-written fakes: no database, no network, no Claude subscription.
   check:
     runs-on: ubuntu-latest
     steps:
@@ -30,6 +30,9 @@ jobs:
 
       - name: Typecheck
         run: npm run typecheck
+
+      - name: Test
+        run: npm test
 
       - name: Build
         run: npm run build

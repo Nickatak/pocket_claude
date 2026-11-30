@@ -6,8 +6,9 @@ the Claude Code SDK over Tailscale. Uses your existing Claude Max subscription
 harness your terminal does.
 
 **Status: parked.** It works and is in daily use on the author's homelab. It
-is not being developed; the last feature change was in May 2026. There are no
-automated tests.
+is not being developed; the last feature change was in May 2026. Tests cover
+the SSE emitter and the OAuth token refresh; the message lifecycle and the HTTP
+routes are not tested.
 
 ## What it does
 
@@ -106,12 +107,13 @@ load `.env` on its own, which is what the `set -a` line is for.
 
 ```bash
 npm run lint         # eslint (npm run lint:fix applies the spacing rules)
-npm run typecheck    # tsc --noEmit
+npm run typecheck    # tsc --noEmit, over src/ and tests/
+npm test             # node:test, no database or network needed
 npm run build        # tsc to dist/
 ```
 
-CI runs all three on every push to `main`, then builds the Docker image, starts
-it against an empty Postgres and requests the API. There are no tests.
+CI runs all four on every push to `main`, then builds the Docker image, starts
+it against an empty Postgres and requests the API.
 
 ### Database changes
 
