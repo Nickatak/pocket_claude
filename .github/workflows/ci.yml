@@ -102,6 +102,27 @@ jobs:
             case "$type" in *javascript*) ;; *) exit 1;; esac
           done
 
+          # A prompt for a conversation that does not exist is a 404, not a
+          # database error, whether the ID is a well-formed UUID nobody has
+          # or not a UUID at all; so is any other route given a non-UUID.
+          status() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+          prompt='{"message":"hi"}'
+
+          test "$(status -X POST -H 'Content-Type: application/json' -d "$prompt" \
+            http://127.0.0.1:9800/api/conversations/00000000-0000-4000-8000-0000000000ff/messages)" = 404
+          test "$(status -X POST -H 'Content-Type: application/json' -d "$prompt" \
+            http://127.0.0.1:9800/api/conversations/not-a-uuid/messages)" = 404
+          test "$(status http://127.0.0.1:9800/api/conversations/not-a-uuid/messages)" = 404
+          test "$(status http://127.0.0.1:9800/api/conversations/not-a-uuid/status)" = 404
+
+          # Starting a conversation is its own route, not an :id of "new", so
+          # it must still be reached; an empty body stops it before any SDK run.
+          test "$(status -X POST -H 'Content-Type: application/json' -d '{}' \
+            http://127.0.0.1:9800/api/conversations/new/messages)" = 400
+
+          # The 404s above wrote nothing.
+          test "$(curl -fsS http://127.0.0.1:9800/api/conversations)" = "[]"
+
       # A prompt whose process was killed outright (no shutdown handler)
       # is left `running` in the database. The next startup must mark it
       # stopped, and leave finished messages alone. The first step's boot

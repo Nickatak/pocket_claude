@@ -123,13 +123,21 @@ All routes are under `/api/conversations`.
 |------------------------|----------------------------------------------------------------|
 | `GET /`                | List conversations, most recently updated first (max 50)       |
 | `GET /:id/messages`    | All messages in a conversation - also the catch-up path        |
-| `POST /:id/messages`   | Send a prompt. `:id` is `new` to start a conversation. Returns `202` with `conversationId` and the assistant `messageId` |
+| `POST /new/messages`   | Start a conversation with its first prompt. Returns `202` with `conversationId` and the assistant `messageId` |
+| `POST /:id/messages`   | Send a prompt to an existing conversation. Same `202` response |
 | `POST /:id/stop`       | Abort the running prompt. `404` if none is running             |
 | `GET /:id/status`      | Conversation status and SDK session ID                         |
 | `GET /:id/events`      | SSE stream for the conversation                                |
 
 Only one prompt runs at a time per conversation. A second `POST` while one is
 active is rejected with `409`.
+
+`:id` must be a UUID: anything else gets `404` on every route, before any
+database call. A prompt `POST` fails with `400` when `message` is missing,
+`404` when the conversation does not exist (checked before anything is
+written), `409` when it already has a running prompt, and `500` for anything
+else, with the underlying message in `error` so the phone shows the real
+reason. The mapping is `promptHttpError()` in `src/routes/http_errors.ts`.
 
 One route sits outside that prefix: `GET /api/token-expiry` returns
 `{ state, expiresAt, daysLeft }` for the Claude token, with `state` one of

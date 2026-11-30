@@ -6,13 +6,30 @@
  * direct database imports - everything goes through the repository.
  */
 
-import { Router } from "express";
+import { Router, type Request, type Response } from "express";
 import * as repository from "../db/repository";
 import { subscribe } from "../sse/emitter";
 import { runPrompt, stop, isRunning } from "../sdk/process-manager";
 import type { SSEEvent } from "../sse/types";
+import { isConversationId, promptHttpError } from "./http_errors";
 
 export const conversationRouter = Router();
+
+/**
+ * Every route with an :id needs a conversation ID, which is a UUID. Anything
+ * else names no conversation, so it is a 404 here rather than a Postgres
+ * error further down. Starting a conversation has its own route
+ * (POST /new/messages), so "new" is never an :id.
+ */
+conversationRouter.param("id", (_req, res, next, id: string) => {
+  if (isConversationId(id)) {
+    next();
+
+    return;
+  }
+
+  res.status(404).json({ error: `Conversation not found: ${id}` });
+});
 
 /** List all conversations, most recent first. */
 conversationRouter.get("/", async (_req, res) => {
@@ -37,11 +54,17 @@ conversationRouter.get("/:id/messages", async (req, res) => {
   }
 });
 
-/** Send a message to a conversation (or create a new one). */
-conversationRouter.post("/:id/messages", async (req, res) => {
+/**
+ * Start a prompt: in a new conversation when conversationId is undefined,
+ * otherwise in that one. Each kind of failure gets its own status code
+ * (see promptHttpError).
+ */
+async function startPrompt(
+  conversationId: string | undefined,
+  req: Request,
+  res: Response,
+): Promise<void> {
   try {
-    const conversationId =
-      req.params.id === "new" ? undefined : (req.params.id as string);
     const { message } = req.body;
 
     if (!message || typeof message !== "string") {
@@ -53,12 +76,19 @@ conversationRouter.post("/:id/messages", async (req, res) => {
     const result = await runPrompt(conversationId, message);
     res.status(202).json(result);
   } catch (error) {
-    const errorMessage =
-      error instanceof Error ? error.message : String(error);
     console.error("Failed to run prompt:", error);
-    res.status(409).json({ error: errorMessage });
+
+    const httpError = promptHttpError(error);
+
+    res.status(httpError.status).json(httpError.body);
   }
-});
+}
+
+/** Send the first message of a new conversation. */
+conversationRouter.post("/new/messages", (req, res) => startPrompt(undefined, req, res));
+
+/** Send a message to an existing conversation. */
+conversationRouter.post("/:id/messages", (req, res) => startPrompt(req.params.id as string, req, res));
 
 /** Stop an active prompt. */
 conversationRouter.post("/:id/stop", (req, res) => {

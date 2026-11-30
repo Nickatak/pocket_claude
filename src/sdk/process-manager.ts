@@ -10,6 +10,7 @@
 import { randomUUID } from "crypto";
 import * as repository from "../db/repository";
 import { ManagedQuery } from "./managed_query";
+import { ConversationBusyError, ConversationNotFoundError } from "./prompt_errors";
 
 const activeQueries = new Map<string, ManagedQuery>();
 
@@ -57,7 +58,13 @@ export async function runPrompt(
     await repository.createConversation(conversationId, cwd, deriveTitle(promptText));
   } else {
     if (activeQueries.has(conversationId)) {
-      throw new Error("Conversation already has an active prompt");
+      throw new ConversationBusyError();
+    }
+
+    // Checked before any write: an unknown ID would otherwise update no
+    // rows and then fail the user message's foreign key.
+    if (!(await repository.getConversation(conversationId))) {
+      throw new ConversationNotFoundError(conversationId);
     }
 
     await repository.updateConversationStatus(conversationId, "running");
