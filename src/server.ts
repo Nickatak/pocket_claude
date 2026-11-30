@@ -43,6 +43,7 @@ let shuttingDown = false;
  */
 async function shutdown(signal: string): Promise<void> {
   if (shuttingDown) return;
+
   shuttingDown = true;
   console.log(`Received ${signal}, shutting down gracefully`);
 
@@ -68,6 +69,7 @@ async function shutdown(signal: string): Promise<void> {
 
 async function main(): Promise<void> {
   await runMigrations();
+
   server = app.listen(PORT, "0.0.0.0", () => {
     console.log(`Pocket Claude listening on 0.0.0.0:${PORT}`);
   });

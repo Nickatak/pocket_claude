@@ -18,14 +18,17 @@ export function subscribe(
   listener: (event: SSEEvent) => void
 ): () => void {
   let set = listeners.get(conversationId);
+
   if (!set) {
     set = new Set();
     listeners.set(conversationId, set);
   }
+
   set.add(listener);
 
   return () => {
     set!.delete(listener);
+
     if (set!.size === 0) {
       listeners.delete(conversationId);
     }
@@ -35,6 +38,7 @@ export function subscribe(
 /** Emit an SSE event to all listeners for a conversation. */
 export function emit(conversationId: string, event: SSEEvent): void {
   const set = listeners.get(conversationId);
+
   if (set) {
     for (const listener of set) {
       listener(event);

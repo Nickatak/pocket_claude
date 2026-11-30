@@ -55,6 +55,7 @@ let activeRefresh: Promise<string> | null = null;
 
 function readCredentials(): CredentialsFile {
   const raw = readFileSync(CREDENTIALS_PATH, "utf-8");
+
   return JSON.parse(raw) as CredentialsFile;
 }
 
@@ -84,6 +85,7 @@ async function refreshTokens(
 
   if (!res.ok) {
     const text = await res.text().catch(() => "");
+
     throw new Error(
       `OAuth refresh failed: ${res.status} ${res.statusText} ${text}`,
     );
@@ -108,17 +110,20 @@ export async function getAccessToken(
 
   if (!oauth) {
     console.error("[auth] no claudeAiOauth in credentials file");
+
     throw new Error("No claudeAiOauth field in ~/.claude/.credentials.json");
   }
 
   const now = Date.now();
   const msUntilExpiry = oauth.expiresAt - now;
+
   console.log(
     `[auth] expiresAt=${new Date(oauth.expiresAt).toISOString()} now=${new Date(now).toISOString()} msUntilExpiry=${msUntilExpiry} threshold=${REFRESH_THRESHOLD_MS}`,
   );
 
   if (oauth.expiresAt > now + REFRESH_THRESHOLD_MS) {
     console.log("[auth] cached token still valid, returning");
+
     return oauth.accessToken;
   }
 
@@ -128,9 +133,11 @@ export async function getAccessToken(
     activeRefresh = (async () => {
       try {
         const refreshed = await refreshTokens(oauth.refreshToken, ctx?.signal);
+
         console.log(
           `[auth] refresh succeeded, new expires_in=${refreshed.expires_in}s, refresh_token rotated=${refreshed.refresh_token !== undefined && refreshed.refresh_token !== oauth.refreshToken}`,
         );
+
         const updated: CredentialsFile = {
           ...creds,
           claudeAiOauth: {
@@ -142,12 +149,14 @@ export async function getAccessToken(
         };
         writeCredentialsAtomic(updated);
         console.log("[auth] credentials file rewritten atomically");
+
         return updated.claudeAiOauth.accessToken;
       } catch (err) {
         console.error(
           "[auth] refresh failed:",
           err instanceof Error ? err.message : err,
         );
+
         throw err;
       } finally {
         activeRefresh = null;

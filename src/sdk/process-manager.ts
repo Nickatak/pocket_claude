@@ -18,6 +18,7 @@ const TITLE_MAX_LEN = 40;
 function deriveTitle(promptText: string): string {
   const flat = promptText.replace(/\s+/g, " ").trim();
   if (flat.length <= TITLE_MAX_LEN) return flat;
+
   return flat.slice(0, TITLE_MAX_LEN - 1).trimEnd() + "…";
 }
 
@@ -28,7 +29,9 @@ export function isRunning(conversationId: string): boolean {
 export function stop(conversationId: string): boolean {
   const mq = activeQueries.get(conversationId);
   if (!mq) return false;
+
   mq.stop();
+
   return true;
 }
 
@@ -56,6 +59,7 @@ export async function runPrompt(
     if (activeQueries.has(conversationId)) {
       throw new Error("Conversation already has an active prompt");
     }
+
     await repository.updateConversationStatus(conversationId, "running");
   }
 
@@ -73,6 +77,7 @@ export async function runPrompt(
   );
 
   activeQueries.set(conversationId, mq);
+
   // Cleanup on terminal: remove from active map. Use done (not fin) so
   // stop()/error paths also clean up.
   void mq.done.finally(() => {

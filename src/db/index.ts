@@ -17,9 +17,11 @@ let db: NodePgDatabase<typeof schema>;
 
 function buildPool(): Pool {
   const url = process.env.DATABASE_URL;
+
   if (!url) {
     throw new Error("DATABASE_URL is required");
   }
+
   return new Pool({ connectionString: url });
 }
 
@@ -28,12 +30,14 @@ export function getDb(): NodePgDatabase<typeof schema> {
     pool = buildPool();
     db = drizzle(pool, { schema });
   }
+
   return db;
 }
 
 /** Run pending migrations. Call once at startup before serving traffic. */
 export async function runMigrations(): Promise<void> {
   const handle = getDb();
+
   await migrate(handle, {
     migrationsFolder: path.join(__dirname, "..", "..", "drizzle"),
   });

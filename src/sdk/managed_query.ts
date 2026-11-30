@@ -95,9 +95,11 @@ export class ManagedQuery {
     this.conversationId = conversationId;
     this.cwd = cwd;
     this.resumeSessionId = resumeSessionId;
+
     this.timeoutId = setTimeout(() => {
       this.abortController.abort();
     }, PROMPT_TIMEOUT_MS);
+
     this.done = this.run(prompt).catch((err) => {
       console.error(
         `ManagedQuery internal error for ${conversationId}:${id}:`,
@@ -118,12 +120,14 @@ export class ManagedQuery {
     prompt: string,
   ): Promise<ManagedQuery> {
     const id = randomUUID();
+
     await getDb().insert(messages).values({
       id,
       conversationId,
       role: "assistant",
       status: "running",
     });
+
     return new ManagedQuery(id, conversationId, cwd, resumeSessionId, prompt);
   }
 
@@ -176,6 +180,7 @@ export class ManagedQuery {
       console.log(
         `[mq] starting query conv=${this.conversationId} msg=${this.id} cwd=${this.cwd} hasResume=${!!this.resumeSessionId} hasGlibcPath=${!!pathToClaudeCodeExecutable}`,
       );
+
       const sdk = query({ prompt, options });
 
       for await (const event of sdk) {
@@ -187,6 +192,7 @@ export class ManagedQuery {
           errors?: string[];
           session_id?: string;
         };
+
         if (resultEvent.session_id) {
           resultSessionId = resultEvent.session_id;
         }
@@ -196,10 +202,12 @@ export class ManagedQuery {
           this.status = "success";
         } else {
           this.status = "error";
+
           this.error =
             (resultEvent.errors ?? []).join("; ") ||
             `result subtype: ${resultEvent.subtype ?? "unknown"}`;
         }
+
         break;
       }
     } catch (err) {
@@ -207,6 +215,7 @@ export class ManagedQuery {
         `[mq] caught error conv=${this.conversationId} msg=${this.id} aborted=${this.abortController.signal.aborted}:`,
         err,
       );
+
       if (this.abortController.signal.aborted) {
         this.status = "stopped";
       } else {
@@ -215,11 +224,13 @@ export class ManagedQuery {
       }
     } finally {
       clearTimeout(this.timeoutId);
+
       if (this.status === "running") {
         // Iterator ended without a terminal `result` event (defensive).
         this.status = "error";
         this.error = "Query ended without a terminal result event";
       }
+
       await this.persistTerminal(resultSessionId);
       this.finCallback?.();
     }
@@ -250,6 +261,7 @@ export class ManagedQuery {
 
     const updates: Record<string, unknown> = { status: conversationStatus };
     if (sessionId) updates.sessionId = sessionId;
+
     await getDb()
       .update(conversations)
       .set(updates)

@@ -20,6 +20,7 @@ export async function createConversation(
   title: string,
 ): Promise<void> {
   const db = getDb();
+
   await db.insert(conversations).values({
     id,
     cwd,
@@ -35,11 +36,13 @@ export async function getConversation(conversationId: string) {
     .from(conversations)
     .where(eq(conversations.id, conversationId))
     .limit(1);
+
   return rows[0];
 }
 
 export async function listConversations(limit = 50) {
   const db = getDb();
+
   return db
     .select()
     .from(conversations)
@@ -57,9 +60,11 @@ export async function updateConversationStatus(
     status,
     updatedAt: sql`now()`,
   };
+
   if (sessionId !== undefined) {
     updates.sessionId = sessionId;
   }
+
   await db
     .update(conversations)
     .set(updates)
@@ -77,6 +82,7 @@ export async function insertUserMessage(
   content: string,
 ): Promise<void> {
   const db = getDb();
+
   await db.insert(messages).values({
     id,
     conversationId,
@@ -88,6 +94,7 @@ export async function insertUserMessage(
 
 export async function getMessages(conversationId: string) {
   const db = getDb();
+
   return db
     .select()
     .from(messages)

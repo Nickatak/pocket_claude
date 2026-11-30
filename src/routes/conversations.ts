@@ -46,6 +46,7 @@ conversationRouter.post("/:id/messages", async (req, res) => {
 
     if (!message || typeof message !== "string") {
       res.status(400).json({ error: "message is required" });
+
       return;
     }
 
@@ -81,6 +82,7 @@ conversationRouter.get("/:id/status", async (req, res) => {
 
     if (!conversation) {
       res.status(404).json({ error: "Conversation not found" });
+
       return;
     }
 
@@ -110,6 +112,7 @@ conversationRouter.get("/:id/events", (req, res) => {
     "Cache-Control": "no-cache",
     Connection: "keep-alive",
   });
+
   res.write(`data: ${JSON.stringify({ type: "connected" })}\n\n`);
 
   const unsubscribe = subscribe(conversationId, (event: SSEEvent) => {

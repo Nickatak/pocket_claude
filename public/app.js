@@ -34,10 +34,13 @@ async function api(path, options = {}) {
     headers: { "Content-Type": "application/json" },
     ...options,
   });
+
   if (!response.ok) {
     const error = await response.json().catch(() => ({ error: response.statusText }));
+
     throw new Error(error.error || response.statusText);
   }
+
   return response.json();
 }
 
@@ -104,6 +107,7 @@ function renderMessage(msg) {
 
   messagesContainer.appendChild(div);
   scrollToBottom();
+
   return div;
 }
 
@@ -154,6 +158,7 @@ async function syncConversationState() {
   messagesContainer.innerHTML = "";
 
   const msgs = await api(`/conversations/${currentConversationId}/messages`);
+
   for (const msg of msgs) {
     renderMessage(msg);
   }
@@ -200,6 +205,7 @@ async function sendMessage() {
       status: "error",
       content: `Error: ${error.message}`,
     });
+
     syncProcessingButtons();
   }
 }
@@ -255,6 +261,7 @@ async function openConversation(conversationId) {
     connectSSE(conversationId);
   } catch (error) {
     console.error("Failed to open conversation:", error);
+
     renderMessage({
       id: crypto.randomUUID(),
       role: "assistant",
@@ -293,12 +300,14 @@ function scrollToBottom() {
 function escapeHtml(text) {
   const div = document.createElement("div");
   div.textContent = text;
+
   return div.innerHTML;
 }
 
 /** CSS.escape polyfill-ish for use inside querySelector strings. */
 function cssEscape(str) {
   if (window.CSS && CSS.escape) return CSS.escape(str);
+
   return String(str).replace(/[^a-zA-Z0-9_-]/g, (c) => `\\${c}`);
 }
 
@@ -334,23 +343,27 @@ promptInput.addEventListener("keydown", (event) => {
 // emitter drops it - so on resume, pull authoritative state from the DB.
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible") return;
+
   // Mobile browsers may drop the textarea's inline height on suspend/resume,
   // collapsing a multi-line draft back to a single visible line.
   if (promptInput.value) autoResize();
   if (!currentConversationId) return;
   if (!messagesContainer.querySelector(".message.assistant.running")) return;
+
   syncConversationState();
 });
 
 // -- Init --
 
 const savedDraft = sessionStorage.getItem("rc_draft");
+
 if (savedDraft) {
   promptInput.value = savedDraft;
   autoResize();
 }
 
 const savedConversationId = localStorage.getItem("rc_conversation_id");
+
 if (savedConversationId) {
   openConversation(savedConversationId);
 } else {
