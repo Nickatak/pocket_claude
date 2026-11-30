@@ -71,6 +71,40 @@ export async function updateConversationStatus(
     .where(eq(conversations.id, conversationId));
 }
 
+// -- Startup recovery --
+
+/** What a prompt the server lost track of says in place of an answer. */
+export const ORPHANED_RUN_CONTENT = "(stopped: server restarted)";
+
+/**
+ * A prompt's terminal write happens in-process, so a process that dies
+ * without its shutdown handler (SIGKILL, OOM, power loss) leaves the
+ * message and its conversation `running` for good, and the phone will not
+ * send in a conversation with a running bubble. At startup nothing is
+ * running yet, so every `running` row is one of those, and gets the same
+ * terminal state a manual stop would give it.
+ *
+ * Only correct with one server per database: a second server would have
+ * its live prompts marked stopped.
+ */
+export async function stopOrphanedRuns(): Promise<{ messages: number; conversations: number }> {
+  const db = getDb();
+
+  const stoppedMessages = await db
+    .update(messages)
+    .set({ status: "stopped", content: ORPHANED_RUN_CONTENT })
+    .where(eq(messages.status, "running"))
+    .returning({ id: messages.id });
+
+  const stoppedConversations = await db
+    .update(conversations)
+    .set({ status: "stopped" })
+    .where(eq(conversations.status, "running"))
+    .returning({ id: conversations.id });
+
+  return { messages: stoppedMessages.length, conversations: stoppedConversations.length };
+}
+
 // -- Messages --
 //
 // Assistant message writes happen inside ManagedQuery (full lifecycle).

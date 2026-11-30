@@ -97,6 +97,15 @@ done before the abort is not saved.
 The conversation row carries its own status (`idle | running | stopped | error`)
 and is updated in the same terminal write.
 
+A process killed without its shutdown handler (SIGKILL, OOM, power loss)
+never makes that write, so its rows stay `running`. At startup, after
+migrations and before listening, `stopOrphanedRuns()` in `repository.ts`
+marks every `running` message `stopped` with content
+`(stopped: server restarted)`, and every `running` conversation `stopped`.
+Nothing is running at that point, so any `running` row is one of these. This
+assumes one server per database: a second server would have its live
+prompts marked stopped.
+
 ### API
 
 All routes are under `/api/conversations`.
@@ -155,8 +164,11 @@ no replay buffer and no `Last-Event-ID` support.
 The client covers this by pulling full state from the DB instead of trusting
 the stream: `syncConversationState()` in `public/app.js` re-fetches
 `GET /messages` and re-renders the conversation after every POST, when a
-conversation is opened, and on `visibilitychange` when a running bubble is on
-screen (mobile browsers suspend backgrounded tabs and kill the EventSource).
+conversation is opened, on `visibilitychange` when a running bubble is on
+screen (mobile browsers suspend backgrounded tabs and kill the EventSource),
+and when the EventSource reconnects on its own with a running bubble on
+screen. A reconnect means the server went away, and a restarted server marks
+the prompts it lost as stopped without sending any event.
 
 With one terminal event per message this is sufficient for correctness. The
 cost is a full re-fetch and re-render each time.

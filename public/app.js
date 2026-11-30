@@ -57,6 +57,10 @@ function connectSSE(conversationId) {
 
   eventSource = new EventSource(`/api/conversations/${conversationId}/events`);
 
+  // The first `connected` follows a sync the caller just did. Any later one
+  // is EventSource reconnecting on its own, which means the server went away.
+  let hasConnectedBefore = false;
+
   eventSource.onmessage = (event) => {
     const data = JSON.parse(event.data);
 
@@ -66,6 +70,14 @@ function connectSSE(conversationId) {
         break;
 
       case "connected":
+        // A restarted server marks prompts it lost as stopped without
+        // sending any event, so a bubble still showing "Thinking..." is
+        // re-fetched rather than left spinning.
+        if (hasConnectedBefore && messagesContainer.querySelector(".message.assistant.running")) {
+          syncConversationState();
+        }
+
+        hasConnectedBefore = true;
         break;
     }
   };

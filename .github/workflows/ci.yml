@@ -92,3 +92,40 @@ jobs:
           expiry=$(curl -fsS http://127.0.0.1:9800/api/token-expiry)
           echo "token-expiry: $expiry"
           test "$expiry" = '{"state":"unknown","expiresAt":null,"daysLeft":null}'
+
+      # A prompt whose process was killed outright (no shutdown handler)
+      # is left `running` in the database. The next startup must mark it
+      # stopped, and leave finished messages alone. The first step's boot
+      # already created the tables; this seeds the state a crash leaves,
+      # SIGKILLs the server and starts it again.
+      - name: Startup marks prompts orphaned by a crash as stopped
+        run: |
+          conversation=00000000-0000-4000-8000-000000000001
+          orphan=00000000-0000-4000-8000-000000000002
+          finished=00000000-0000-4000-8000-000000000003
+
+          docker run --rm --network host -e PGPASSWORD=ci postgres:17 \
+            psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d pocket_claude_ci -c "
+              INSERT INTO conversations (id, title, status) VALUES ('$conversation', 'crashed', 'running');
+              INSERT INTO messages (id, conversation_id, role, status, content, created_at)
+                VALUES ('$finished', '$conversation', 'assistant', 'complete', 'an earlier answer', now() - interval '1 minute');
+              INSERT INTO messages (id, conversation_id, role, status) VALUES ('$orphan', '$conversation', 'assistant', 'running');"
+
+          docker kill app
+          docker start app
+
+          for attempt in $(seq 1 30); do
+            if curl -fsS -o /dev/null http://127.0.0.1:9800/api/conversations; then
+              break
+            fi
+            sleep 1
+          done
+
+          docker logs app 2>&1 | grep "Startup recovery"
+
+          api=http://127.0.0.1:9800/api/conversations/$conversation
+
+          test "$(curl -fsS $api/status | jq -r .status)" = "stopped"
+          test "$(curl -fsS $api/messages | jq -r --arg id $orphan '.[] | select(.id == $id) | .status')" = "stopped"
+          test "$(curl -fsS $api/messages | jq -r --arg id $orphan '.[] | select(.id == $id) | .content')" = "(stopped: server restarted)"
+          test "$(curl -fsS $api/messages | jq -r --arg id $finished '.[] | select(.id == $id) | "\(.status) \(.content)"')" = "complete an earlier answer"

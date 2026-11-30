@@ -11,6 +11,7 @@ import express, { type Express } from "express";
 import path from "path";
 import type { Server } from "http";
 import { closeDb, runMigrations } from "./db/index";
+import { stopOrphanedRuns } from "./db/repository";
 import { abortAllAndWait } from "./sdk/process-manager";
 import { readTokenExpiryConfig } from "./sdk/token_expiry";
 import { conversationRouter } from "./routes/conversations";
@@ -87,6 +88,13 @@ async function main(): Promise<void> {
   );
 
   await runMigrations();
+
+  // Before listening, so no request sees a prompt the last process lost.
+  const orphaned = await stopOrphanedRuns();
+
+  console.log(
+    `Startup recovery: marked ${orphaned.messages} message(s) and ${orphaned.conversations} conversation(s) stopped`,
+  );
 
   const app = buildApp(tokenExpiresAt);
 
