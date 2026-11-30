@@ -122,3 +122,6 @@ tests never import it.
 - Code is laid out in paragraphs: a blank line between logical steps, never
   two, no line-length limit. `npm run lint` enforces the cases a tool can
   decide (`eslint.config.mjs`); `npm run lint:fix` applies them.
+- The same goes for the fields of an object literal: group them by purpose
+  and put a blank line between groups, as `src/db/schema.ts` does with its
+  columns. No lint rule covers this, so place them by hand.

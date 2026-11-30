@@ -9,12 +9,16 @@ import { pgTable, text, uuid, timestamp } from "drizzle-orm/pg-core";
 
 export const conversations = pgTable("conversations", {
   id: uuid("id").primaryKey(),
+
   title: text("title"),
+
   sessionId: text("session_id"),
   cwd: text("cwd"),
+
   status: text("status", { enum: ["idle", "running", "stopped", "error"] })
     .notNull()
     .default("idle"),
+
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
@@ -28,13 +32,14 @@ export const messages = pgTable("messages", {
   conversationId: uuid("conversation_id")
     .notNull()
     .references(() => conversations.id),
+
   role: text("role", { enum: ["user", "assistant"] }).notNull(),
-  status: text("status", {
-    enum: ["running", "complete", "stopped", "error"],
-  })
+  content: text("content"),
+
+  status: text("status", { enum: ["running", "complete", "stopped", "error"] })
     .notNull()
     .default("running"),
-  content: text("content"),
+
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
