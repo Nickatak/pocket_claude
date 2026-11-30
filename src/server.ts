@@ -2,9 +2,9 @@
  * Pocket Claude v2 - Express server entry point.
  *
  * Single server that serves the mobile PWA frontend, provides REST
- * endpoints for conversation management, and streams tool events via
- * SSE. No relay, no separate worker - the SDK runs as a child process
- * directly from this server.
+ * endpoints for conversation management, and pushes each assistant
+ * message's terminal state via SSE. No relay, no separate worker - the
+ * SDK runs as a child process directly from this server.
  */
 
 import express from "express";

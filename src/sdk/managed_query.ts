@@ -32,10 +32,11 @@ import { getAccessToken } from "./auth";
 const PROMPT_TIMEOUT_MS = 10 * 60 * 1000;
 
 /**
- * Phone-specific CLAUDE.md loaded at startup. Synced from the desktop
- * output style with the "write to disk" delivery rule rewritten for
- * chat-only delivery. Injected via systemPrompt.append so it coexists
- * with project-level CLAUDE.md files in any working directory.
+ * Phone-specific CLAUDE.md loaded at startup. Built by `make
+ * sync-claude` from the desktop output style with the mobile overrides
+ * in config/phone-additions.md appended. Injected via
+ * systemPrompt.append so it coexists with project-level CLAUDE.md files
+ * in any working directory.
  */
 const PHONE_CLAUDE_MD = fs.readFileSync(
   path.join(__dirname, "..", "..", "config", "CLAUDE.md"),
@@ -43,11 +44,14 @@ const PHONE_CLAUDE_MD = fs.readFileSync(
 );
 
 /**
- * Workaround for SDK variant-selection bug (see docs/SDK_ISSUES.md).
- * On glibc systems where npm installed both linux-x64 and linux-x64-musl
- * optional packages, the SDK's runtime detection sometimes picks the
- * musl binary, which fails to exec on glibc. Force the glibc binary
- * when it's present.
+ * Workaround for an SDK variant-selection bug. On glibc systems where
+ * npm installed both linux-x64 and linux-x64-musl optional packages,
+ * the SDK's runtime detection sometimes picks the musl binary, which
+ * fails to exec on glibc. Force the glibc binary when it's present.
+ *
+ * Inert on the locked SDK version (0.2.109): that release ships no
+ * per-platform packages, so the path below does not exist, the option
+ * stays unset, and the SDK runs the cli.js bundled in its own package.
  */
 const claudeGlibcBinary = path.resolve(
   __dirname,

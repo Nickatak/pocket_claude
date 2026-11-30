@@ -12,8 +12,9 @@
  * CLI gates delegation on an entrypoint allowlist that excludes
  * `sdk-ts`, so that path is dead for our use.
  *
- * See docs/AUTH.md for the broader auth story and the failed-refresh
- * recovery design (currently manual; future in-app re-auth flow).
+ * There is no recovery path in the app for a failed refresh (for
+ * example a revoked or missing refresh token): the query fails with the
+ * refresh error and the credentials file has to be replaced by hand.
  */
 
 import { readFileSync, writeFileSync, renameSync } from "fs";
@@ -92,9 +93,11 @@ async function refreshTokens(
 }
 
 /**
- * SDK callback for `getOAuthToken` in `query()` options. Returns a
- * valid access token, refreshing via the OAuth endpoint if the cached
- * one is expired or near-expired.
+ * Returns a valid access token, refreshing via the OAuth endpoint if
+ * the cached one is expired or near-expired. ManagedQuery calls this
+ * for its side effect on the credentials file and ignores the return
+ * value. The `ctx` parameter matches the signature of the SDK's
+ * `getOAuthToken` callback, which this was first written as.
  */
 export async function getAccessToken(
   ctx?: { signal?: AbortSignal },

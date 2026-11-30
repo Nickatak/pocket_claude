@@ -1,9 +1,9 @@
 /**
  * Postgres connection pool and drizzle handle.
  *
- * Migrations run from ./drizzle on first init. The pool itself is lazy -
- * the first query opens a connection. Process shutdown should `pool.end()`
- * to drain in-flight work, but we don't wire that yet.
+ * Migrations run from ./drizzle at startup. The pool itself is lazy -
+ * the first query opens a connection. The shutdown handler in server.ts
+ * calls closeDb() to drain it.
  */
 
 import { Pool } from "pg";

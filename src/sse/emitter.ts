@@ -1,10 +1,10 @@
 /**
  * SSE pub/sub for real-time event delivery to connected clients.
  *
- * The process-manager emits events here as the SDK runs. Route handlers
- * subscribe on behalf of SSE connections. Multiple clients can watch
- * the same conversation. If no one is listening, events are silently
- * dropped (the DB has the durable copy).
+ * ManagedQuery emits here when an assistant message reaches its
+ * terminal state. Route handlers subscribe on behalf of SSE connections.
+ * Multiple clients can watch the same conversation. If no one is
+ * listening, events are silently dropped (the DB has the durable copy).
  */
 
 import type { SSEEvent } from "./types";
