@@ -132,8 +132,6 @@ The one lifecycle has three vocabularies. One row is one moment:
   "orphaned run" and shutdown's "SDK runs". It is not a stored entity.
 - **done** - the ManagedQuery promise that resolves after the terminal
   write. Shutdown and the process manager wait on it.
-- **fin** - `ManagedQuery.fin()`, a terminal callback with no callers.
-  Dead code.
 
 ## Conversation and session
 

@@ -2,8 +2,8 @@
  * One assistant-message lifecycle wrapping a single SDK Query.
  *
  * Surface to the rest of the app: status (running | success | stopped |
- * error), the final text, the error string, a stop() abort, and a
- * single fin() callback that fires once on terminal. Only the SDK's
+ * error), the final text, the error string, a stop() abort, and a done
+ * promise that resolves after the terminal write. Only the SDK's
  * result event is read: tool calls and intermediate turns are neither
  * stored nor sent to the phone.
  *
@@ -19,9 +19,7 @@
  */
 
 import { randomUUID } from "crypto";
-import path from "path";
 import { eq } from "drizzle-orm";
-import { existsSync } from "fs";
 import { getDb } from "../db/index";
 import { conversations, messages } from "../db/schema";
 import * as emitter from "../sse/emitter";
@@ -62,27 +60,6 @@ export interface ManagedQueryConfig {
 }
 
 /**
- * Points the SDK at the glibc build of the CLI binary when it is installed.
- * The lockfile entries for the SDK's platform packages carry no libc field,
- * so `npm ci` in the image installs both the glibc and the musl package,
- * and the musl binary cannot run on the Debian base image. Some SDK
- * versions picked the musl one. 0.3.332 picks the glibc binary on its own,
- * so on that version this is redundant.
- */
-const claudeGlibcBinary = path.resolve(
-  __dirname,
-  "..",
-  "..",
-  "node_modules",
-  "@anthropic-ai",
-  "claude-agent-sdk-linux-x64",
-  "claude",
-);
-const pathToClaudeCodeExecutable = existsSync(claudeGlibcBinary)
-  ? claudeGlibcBinary
-  : undefined;
-
-/**
  * ManagedQuery's own status. The terminal write stores `success` as
  * `complete` on the message and `idle` on the conversation
  * (docs/GLOSSARY.md, Status).
@@ -101,7 +78,6 @@ export class ManagedQuery {
   private readonly resumeSessionId?: string;
   private readonly abortController = new AbortController();
   private readonly timeoutId: NodeJS.Timeout;
-  private finCallback: (() => void) | null = null;
 
   /** Resolves when the terminal write to DB has landed. */
   readonly done: Promise<void>;
@@ -162,15 +138,6 @@ export class ManagedQuery {
     return this.status === "running";
   }
 
-  /** Calls fn once the query is terminal. Nothing calls this. */
-  fin(fn: () => void): void {
-    if (!this.inProgress) {
-      fn();
-    } else {
-      this.finCallback = fn;
-    }
-  }
-
   /** Aborts the SDK query; run() records the prompt as stopped. */
   stop(): void {
     this.abortController.abort();
@@ -207,12 +174,8 @@ export class ManagedQuery {
         options.resume = this.resumeSessionId;
       }
 
-      if (pathToClaudeCodeExecutable) {
-        options.pathToClaudeCodeExecutable = pathToClaudeCodeExecutable;
-      }
-
       console.log(
-        `[mq] starting query conv=${this.conversationId} msg=${this.id} model=${MODEL} cwd=${this.cwd} hasResume=${!!this.resumeSessionId} hasGlibcPath=${!!pathToClaudeCodeExecutable}`,
+        `[mq] starting query conv=${this.conversationId} msg=${this.id} model=${MODEL} cwd=${this.cwd} hasResume=${!!this.resumeSessionId}`,
       );
 
       const sdk = this.config.runQuery({ prompt, options });
@@ -270,7 +233,6 @@ export class ManagedQuery {
       }
 
       await this.persistTerminal(resultSessionId);
-      this.finCallback?.();
     }
   }
 
