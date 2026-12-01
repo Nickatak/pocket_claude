@@ -353,7 +353,14 @@ function escapeHtml(text) {
 
 function autoResize() {
   promptInput.style.height = "auto";
-  promptInput.style.height = promptInput.scrollHeight + "px";
+
+  // The textarea is border-box and scrollHeight leaves out the border.
+  const border = promptInput.offsetHeight - promptInput.clientHeight;
+  promptInput.style.height = promptInput.scrollHeight + border + "px";
+
+  // Past the CSS max-height the text is taller than the box, so it scrolls.
+  const overflowing = promptInput.scrollHeight > promptInput.clientHeight;
+  promptInput.style.overflowY = overflowing ? "auto" : "hidden";
 }
 
 // -- Event listeners --

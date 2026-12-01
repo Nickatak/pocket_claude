@@ -219,3 +219,34 @@ test("the input grows with a multi-line draft, up to 120px", async ({ page, app 
 
   expect(await height()).toBe(120);
 });
+
+test("a draft shorter than the cap shows all its text, with nothing to scroll", async ({ page, app }) => {
+  await openApp(page, app);
+
+  await ui(page).input.fill("one\ntwo\nthree");
+
+  const box = await ui(page).input.evaluate((el) => ({
+    scrollHeight: el.scrollHeight,
+    clientHeight: el.clientHeight,
+    overflowY: getComputedStyle(el).overflowY,
+  }));
+
+  expect(box.scrollHeight).toBeLessThanOrEqual(box.clientHeight);
+  expect(box.overflowY).toBe("hidden");
+});
+
+test("a draft taller than the cap can be scrolled back to its start", async ({ page, app }) => {
+  await openApp(page, app);
+
+  await ui(page).input.fill(Array.from({ length: 30 }, (_, i) => `line ${i}`).join("\n"));
+  await ui(page).input.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+
+  const bottom = await ui(page).input.evaluate((el) => el.scrollTop);
+
+  expect(bottom).toBeGreaterThan(0);
+
+  await ui(page).input.hover();
+  await page.mouse.wheel(0, -bottom);
+
+  await expect.poll(() => ui(page).input.evaluate((el) => el.scrollTop)).toBe(0);
+});
