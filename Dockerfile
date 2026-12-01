@@ -18,16 +18,23 @@ RUN npm prune --omit=dev
 # ---- Runtime ----
 FROM node:24.15.0-slim
 
-# Git for SDK repo operations; curl/jq/ripgrep for the SDK to use
+# Tools the phone agent runs from its shell: git for repository work, curl
+# and jq for the passthrough fetcher, ripgrep for search. These are left
+# unpinned on purpose. Debian stable only takes security fixes and minimal
+# fixes for important bugs, so a rebuild picks up patches, not new
+# behaviour. curl fetches untrusted web content, so its security fixes
+# matter more here than identical builds. Exact pins would also break the
+# build whenever Debian supersedes a version, since its mirrors keep only
+# the newest one.
 RUN apt-get update && \
     apt-get install -y git curl jq ripgrep && \
     rm -rf /var/lib/apt/lists/*
 
 # Claude Code CLI on PATH, for use from a shell in the container. The SDK
-# does not spawn this copy: as of 0.3.332 it runs the native binary from
-# its own per-platform package. Pinned to the version the deployed image
-# was running when the pin was added, so a rebuild does not change it.
-RUN npm install -g @anthropic-ai/claude-code@2.1.126
+# does not spawn this copy: it runs the native binary from its own
+# per-platform package. Pinned to the CLI version that SDK release bundles,
+# so the shell runs the same version as the app; bump it with the SDK.
+RUN npm install -g @anthropic-ai/claude-code@2.1.332
 
 WORKDIR /app
 
