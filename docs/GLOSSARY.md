@@ -172,7 +172,9 @@ The one lifecycle has three vocabularies. One row is one moment:
   "Thinking..." and animated dots. The frontend's busy check asks whether
   a running bubble is on screen; it does not call the API.
 - **sync** - `syncConversationState()`: re-fetch `GET /messages` and
-  re-render the whole conversation. This is how the client catches up.
+  re-render the whole conversation. This is how the client catches up. The
+  screen is replaced only once the fetch succeeds, and only if no newer sync
+  or New Chat has started since (`syncGeneration`).
 - **late-subscriber gap** - an SSE event emitted while no client is
   subscribed is dropped. Sync covers it.
 - **apply terminal** - `applyTerminal()`: fill a running bubble from a

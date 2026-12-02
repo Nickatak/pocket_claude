@@ -5,10 +5,9 @@ the Claude Code SDK over Tailscale. Uses your existing Claude Max subscription
 (no API costs) and your CLAUDE.md config, so your phone gets the same Claude
 harness your terminal does.
 
-**Status: parked.** It works and is in daily use on the author's homelab. It
-is not being developed; the last feature change was in May 2026. Tests cover
-the SSE emitter and the token-expiry check; the message lifecycle and the HTTP
-routes are not tested.
+**Status:** in daily use on the author's homelab, by one person. Tests cover
+the database layer and the message lifecycle against a real Postgres, and the
+phone UI end to end in Chromium; see [CONTRIBUTING.md](CONTRIBUTING.md#testing).
 
 ## What it does
 
@@ -16,7 +15,7 @@ routes are not tested.
 - Durable execution: the server owns the agent from prompt to terminal.
   Disconnect mid-run, reconnect later, the result lands in the DB and the
   phone catches up via REST.
-- Per-message FSM (running → complete | stopped | error). The phone shows
+- Per-message FSM (finite-state machine: running → complete | stopped | error). The phone shows
   "Thinking..." and then the finished response: no partial-text rendering,
   no race-prone in-flight state. Tool activity is not shown.
 - Conversation persistence with SDK session resumption across prompts
@@ -103,6 +102,7 @@ both, copies them to the deploy host (`DEPLOY_HOST`, `DEPLOY_DIR`,
 make db-up
 
 # Run the dev server with hot reload, pointed at the local dev DB
+# (npm 11.12.1 or newer: package.json's devEngines refuses older ones)
 npm install
 set -a; . ./.env; set +a
 make dev
@@ -119,11 +119,13 @@ npm run lint         # eslint (npm run lint:fix applies the spacing rules)
 npm run typecheck    # tsc --noEmit, over src/ and tests/
 npm test             # node:test, no database or network needed
 make test-db         # database tests, against a throwaway Postgres 17 in Docker
+make test-e2e        # the page in Chromium against the app, same throwaway Postgres
 npm run build        # tsc to dist/
 ```
 
-CI runs all five on every push to `main`, then builds the Docker image, starts
-it against an empty Postgres and requests the API.
+CI runs all six on every push to `main` and on pull requests, then builds the
+Docker image, starts it against an empty Postgres, requests the API, and
+checks that a restart marks a crashed prompt stopped.
 
 ### Database changes
 

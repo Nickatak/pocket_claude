@@ -113,8 +113,9 @@ the SDK sent them.
 
 A query is aborted by the stop endpoint, by the 10-minute per-prompt timeout,
 or by server shutdown. All three go through the same `AbortController`, so a
-timed-out prompt is recorded as `stopped`, not `error`. Whatever the agent had
-done before the abort is not saved.
+timed-out prompt is recorded as `stopped`, not `error`. The app saves nothing
+the agent did before the abort. Claude Code's own transcript may have kept it,
+depending on how far the prompt got (docs/GLOSSARY.md, session).
 
 The conversation row carries its own status (`idle | running | stopped | error`)
 and is updated in the same terminal write.
@@ -200,7 +201,9 @@ screen. A reconnect means the server went away, and a restarted server marks
 the prompts it lost as stopped without sending any event.
 
 With one terminal event per message this is sufficient for correctness. The
-cost is a full re-fetch and re-render each time.
+cost is a full re-fetch and re-render each time. A sync replaces the screen
+only after its fetch succeeds, and only if no newer sync or New Chat has
+started since, so a slow or failed fetch never blanks or mixes conversations.
 
 ## Container Strategy
 
@@ -234,8 +237,8 @@ sessions do not see the repo's files or git state. Claude Code files a
 project's memory and session transcripts under `~/.claude/projects/` in a
 folder named from the working directory's path. Changing `DEFAULT_CWD`
 therefore needs that folder renamed to the new path's name in the same
-deploy; otherwise every stored `session_id` fails to resume and the memory
-stops loading.
+deploy; otherwise the transcript lookup no longer finds the stored sessions,
+so conversations lose their history, and the memory stops loading.
 
 The agent runs with `bypassPermissions`. The container boundary limits its
 filesystem reach to those mounts; its network access is not restricted.
@@ -252,7 +255,9 @@ remote connection was judged too permissive.
 
 - Node.js 24 (`node:24.15.0-slim` base)
 - Git, curl, jq, ripgrep (the agent shells out to these)
-- Claude Code CLI (`@anthropic-ai/claude-code`, installed globally, version pinned)
+- Claude Code CLI (`@anthropic-ai/claude-code`, installed globally for a shell
+  in the container, pinned to the version the SDK bundles; the SDK runs its
+  own copy)
 - App's production `node_modules` (`npm ci`, then `npm prune --omit=dev`)
 - `drizzle/` migration files (so migrate-at-startup finds them)
 
@@ -273,7 +278,8 @@ pinned dependencies, served by the app at `/vendor/marked.min.js` and
 
 ### Message rendering
 
-- **User messages**: sent and displayed immediately
+- **User messages**: appear once the server has accepted the prompt and the
+  conversation is re-read; if the send fails, the text goes back into the input
 - **While processing**: animated "Thinking..." bubble
 - **Assistant response**: renders once, complete, when the SDK finishes
 - **No token streaming, no tool cards**: the response is never partially displayed

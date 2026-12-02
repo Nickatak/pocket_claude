@@ -29,17 +29,14 @@ what throws and what's caught.
 Every module gets a top-level docstring explaining **why it exists** and what role
 it plays in the system. Not what it exports - why it's here.
 
-Every helper/function gets a docstring focused on **why**, not what. The function
-name and signature should explain what. The docstring explains why this exists,
-why it works this way, or what non-obvious thing it handles.
+A function gets a docstring when there is something its name and signature
+don't say: why it exists, why it works this way, or what non-obvious thing it
+handles. A function whose name says everything (`closeSidebar()`) goes
+without one.
 
 ```typescript
-/**
- * Tracks active SDK child processes so the stop endpoint can find and
- * kill them by conversation ID. Without this, we'd have to scan /proc
- * or maintain a PID file.
- */
-function registerProcess(conversationId: string, proc: ChildProcess): void {
+/** The sidebar shows one line per conversation, so the title is the first prompt on one line, cut short. */
+function deriveTitle(promptText: string): string {
 ```
 
 Inline comments only when a specific line is non-obvious - but if you need a lot
@@ -110,9 +107,11 @@ Covered today: the SSE emitter, the token-expiry check, how a result event
 becomes a reply or an error, and reply rendering (`tests/markdown.test.ts`
 runs `public/markdown.js` in jsdom with the real marked and DOMPurify), the
 migrations, the repository and the message lifecycle (`ManagedQuery` with a
-fake SDK; all three in `tests/db/`), and the frontend (`tests/e2e/`). Not
-covered yet: the process manager, the HTTP routes, and startup and shutdown.
-`scratch/TEST_PLAN.md` (untracked) lists them.
+fake SDK; all three in `tests/db/`), and the frontend (`tests/e2e/`). The
+process manager and the HTTP routes run under the end-to-end tests but have no
+tests of their own, and startup and shutdown have none beyond CI's image job
+(boot against an empty database, and a restart after a crash).
+`scratch/TEST_PLAN.md` (untracked) lists what is left.
 
 A test that waits on something asynchronous to end (an abort, a timeout)
 sets its own `timeout`, shorter than anything in the code that could end it
