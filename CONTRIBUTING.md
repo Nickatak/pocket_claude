@@ -11,8 +11,12 @@ boring, and obvious. If you have to re-read a line to understand it, rewrite it.
    generics doing five things, no magic. If a type isn't obvious, annotate it.
 2. **Readability over cleverness** - if a for loop is clearer than a chain of
    `.reduce().flatMap().filter()`, use the for loop.
-3. **Name things for what they are** - no abbreviations, no single-letter variables
-   outside of trivial loops. `conversationId`, not `convId`. `message`, not `msg`.
+3. **Name things for what they are** - a reader should know what a name means
+   without looking it up. Short forms are fine when they are a common
+   convention (`req`, `res`, `err`) or plainly shorten a word the code is
+   about (`msg` for a message row, `conv` for a conversation, `mq` beside the
+   `ManagedQuery` it holds). Invented initialisms are not: `iq`, `mgt`. No
+   single-letter variables outside of trivial loops.
 4. **Straightforward control flow** - minimize nesting, early-return over else
    chains, avoid callback hell. If async flow gets tangled, break it into named
    functions.
