@@ -29,7 +29,7 @@ test("Stop ends a running reply, which then shows as stopped", async ({ page, ap
   expect(conversation.status).toBe("stopped");
 });
 
-test("a send after stopping the first reply resumes the session that first prompt started", async ({ page, app }) => {
+test("a send after stopping an unanswered first reply starts the session under the same stored ID", async ({ page, app }) => {
   await openApp(page, app);
 
   await ui(page).input.fill("remember the word OSPREY");
@@ -45,8 +45,13 @@ test("a send after stopping the first reply resumes the session that first promp
 
   const second = await app.sdk.nextPrompt();
 
-  expect(first.options.sessionId).toEqual(expect.any(String));
-  expect(second.options.resume).toBe(first.options.sessionId);
+  // The stopped prompt left no transcript, so there is nothing to resume.
+  // Starting under the stored ID keeps every later prompt in one session.
+  const [conversation] = await repository.listConversations();
+
+  expect(first.options.sessionId).toBe(conversation.sessionId);
+  expect(second.options.sessionId).toBe(conversation.sessionId);
+  expect(second.options.resume).toBeUndefined();
 });
 
 test("when the event stream reconnects, a reply still shown as running is re-read", async ({ page, app }) => {
@@ -102,4 +107,24 @@ test("coming back to the app re-checks the token, and re-reads nothing when no r
   await tokenCheck;
 
   expect(messageReads).toEqual([]);
+});
+
+test("a re-read that fails on coming back to the app leaves the conversation on screen", async ({ page, app }) => {
+  await openApp(page, app);
+
+  await ui(page).input.fill("a long task");
+  await ui(page).send.click();
+  await app.sdk.nextPrompt();
+
+  await expect(ui(page).messages).toHaveText(["a long task", "Thinking"]);
+
+  await page.route("**/api/conversations/*/messages", (route) => route.abort("internetdisconnected"));
+
+  const readFailed = page.waitForEvent("requestfailed", (request) => request.url().endsWith("/messages"));
+
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await readFailed;
+
+  await expect(ui(page).messages).toHaveText(["a long task", "Thinking"]);
+  await expect(ui(page).stop).toBeVisible();
 });

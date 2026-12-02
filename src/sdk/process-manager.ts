@@ -38,9 +38,6 @@ export interface ProcessManager {
   /** Aborts the conversation's active prompt. False if it has none. */
   stop(conversationId: string): boolean;
 
-  /** Whether the conversation has an active prompt, by the in-memory map rather than the database. */
-  isRunning(conversationId: string): boolean;
-
   /**
    * Aborts every active prompt and waits for each one's terminal write.
    * Shutdown calls it before draining the connection pool, so the writes
@@ -63,8 +60,8 @@ function deriveTitle(promptText: string): string {
 }
 
 /**
- * Creates the map of active ManagedQueries and returns the four functions
- * that close over it: runPrompt, stop, isRunning and abortAllAndWait.
+ * Creates the map of active ManagedQueries and returns the three functions
+ * that close over it: runPrompt, stop and abortAllAndWait.
  *
  * Each call gets its own empty map. Server startup makes the one real
  * process manager with the SDK and the phone system prompt; each test makes
@@ -72,10 +69,6 @@ function deriveTitle(promptText: string): string {
  */
 export function createProcessManager(config: ProcessManagerConfig): ProcessManager {
   const activeQueries = new Map<string, ManagedQuery>();
-
-  function isRunning(conversationId: string): boolean {
-    return activeQueries.has(conversationId);
-  }
 
   function stop(conversationId: string): boolean {
     const mq = activeQueries.get(conversationId);
@@ -101,7 +94,7 @@ export function createProcessManager(config: ProcessManagerConfig): ProcessManag
     if (!conversationId) {
       conversationId = randomUUID();
       sessionId = randomUUID();
-      await repository.createConversation(conversationId, config.cwd, deriveTitle(promptText), sessionId);
+      await repository.createConversation(conversationId, deriveTitle(promptText), sessionId);
     } else {
       if (activeQueries.has(conversationId)) {
         throw new ConversationBusyError();
@@ -140,5 +133,5 @@ export function createProcessManager(config: ProcessManagerConfig): ProcessManag
     return { conversationId, messageId: mq.id };
   }
 
-  return { runPrompt, stop, isRunning, abortAllAndWait };
+  return { runPrompt, stop, abortAllAndWait };
 }

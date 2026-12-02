@@ -112,33 +112,6 @@ export function conversationRouter(processManager: ProcessManager): Router {
   });
 
   /**
-   * `running` if the conversation has an active prompt, otherwise its stored
-   * status, plus the session ID. The phone does not call this.
-   */
-  router.get("/:id/status", async (req, res) => {
-    const conversationId = req.params.id as string;
-    const running = processManager.isRunning(conversationId);
-
-    try {
-      const conversation = await repository.getConversation(conversationId);
-
-      if (!conversation) {
-        res.status(404).json({ error: "Conversation not found" });
-
-        return;
-      }
-
-      res.json({
-        status: running ? "running" : conversation.status,
-        sessionId: conversation.sessionId,
-      });
-    } catch (error) {
-      console.error("Failed to get conversation status:", error);
-      res.status(500).json({ error: "Failed to get status" });
-    }
-  });
-
-  /**
    * SSE endpoint for the terminal message_transition event.
    *
    * The client opens this connection after a POST /messages and waits

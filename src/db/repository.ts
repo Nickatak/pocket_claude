@@ -16,7 +16,6 @@ import { conversations, messages } from "./schema";
  */
 export async function createConversation(
   id: string,
-  cwd: string,
   title: string,
   sessionId: string,
 ): Promise<void> {
@@ -24,7 +23,6 @@ export async function createConversation(
 
   await db.insert(conversations).values({
     id,
-    cwd,
     title,
     sessionId,
     status: "running",

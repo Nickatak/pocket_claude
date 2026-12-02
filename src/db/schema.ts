@@ -14,7 +14,6 @@ export const conversations = pgTable("conversations", {
   title: text("title"),
 
   sessionId: text("session_id").notNull(),
-  cwd: text("cwd"),
 
   status: text("status", { enum: ["idle", "running", "stopped", "error"] })
     .notNull()

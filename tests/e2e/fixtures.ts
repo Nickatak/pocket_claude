@@ -34,10 +34,12 @@ export class PendingPrompt {
   constructor(
     readonly prompt: string,
     readonly options: Record<string, unknown>,
+    private readonly onReply: () => void,
   ) {}
 
-  reply(text: string, sessionId?: string): void {
-    this.resolveResult({ type: "result", subtype: "success", is_error: false, result: text, ...(sessionId ? { session_id: sessionId } : {}) });
+  reply(text: string): void {
+    this.onReply();
+    this.resolveResult({ type: "result", subtype: "success", is_error: false, result: text });
   }
 
   /** Yields the reply, or throws on abort the way the real SDK does. */
@@ -54,8 +56,9 @@ export class PendingPrompt {
 
 /**
  * Stands in for the SDK's query() and getSessionInfo(). Prompts are taken
- * in the order the app sent them. A session has a transcript once any
- * prompt has run in it, however that prompt ended, as with the real CLI.
+ * in the order the app sent them. A session has a transcript once a prompt
+ * in it has been answered. On dock01, a first prompt stopped about 6
+ * seconds in left no transcript, so a stopped prompt here leaves none.
  */
 export class ScriptedSdk {
   private readonly prompts: PendingPrompt[] = [];
@@ -64,10 +67,11 @@ export class ScriptedSdk {
   private wakeWaiters: (() => void)[] = [];
 
   readonly runQuery: RunQuery = (params) => {
-    const pending = new PendingPrompt(params.prompt, params.options);
     const session = params.options.sessionId ?? params.options.resume;
 
-    if (typeof session === "string") this.sessionsWithTranscripts.add(session);
+    const pending = new PendingPrompt(params.prompt, params.options, () => {
+      if (typeof session === "string") this.sessionsWithTranscripts.add(session);
+    });
 
     this.prompts.push(pending);
 
@@ -220,7 +224,7 @@ export async function seedConversation(seed: {
 
   await getDb()
     .insert(conversations)
-    .values({ id, title: seed.title, sessionId: randomUUID(), status: seed.status ?? "idle", cwd: "/work/dir", updatedAt: seed.updatedAt ?? new Date() });
+    .values({ id, title: seed.title, sessionId: randomUUID(), status: seed.status ?? "idle", updatedAt: seed.updatedAt ?? new Date() });
 
   for (const [index, message] of (seed.messages ?? []).entries()) {
     await getDb()

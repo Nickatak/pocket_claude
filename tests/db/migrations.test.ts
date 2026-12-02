@@ -57,12 +57,12 @@ describe("runMigrations", () => {
 
     // tool_events was created by 0000 and dropped by 0002.
     assert.deepEqual(await publicTables(), ["conversations", "messages"]);
-    assert.deepEqual(await columnsOf("conversations"), ["created_at", "cwd", "id", "session_id", "status", "title", "updated_at"]);
+    assert.deepEqual(await columnsOf("conversations"), ["created_at", "id", "session_id", "status", "title", "updated_at"]);
     assert.deepEqual(await columnsOf("messages"), ["content", "conversation_id", "created_at", "id", "role", "status"]);
 
     const migrationsAfterFirstRun = await appliedMigrationCount();
 
-    assert.equal(migrationsAfterFirstRun, 4);
+    assert.equal(migrationsAfterFirstRun, 5);
 
     // A row written between the two runs must survive the second one.
     await getDb().execute(sql`

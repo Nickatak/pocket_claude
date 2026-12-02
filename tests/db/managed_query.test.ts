@@ -130,7 +130,7 @@ function config(sdk: FakeSdk, overrides: Partial<ManagedQueryConfig> = {}): Mana
 async function runningConversation(): Promise<string> {
   const id = randomUUID();
 
-  await repository.createConversation(id, CWD, "a conversation", SESSION_ID);
+  await repository.createConversation(id, "a conversation", SESSION_ID);
 
   return id;
 }

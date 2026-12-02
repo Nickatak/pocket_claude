@@ -100,8 +100,6 @@ The one lifecycle has three vocabularies. One row is one moment:
 - A conversation is created `running`, because it is only ever created
   together with its first prompt. The schema default `idle` is never used
   on insert; `idle` only appears after a prompt succeeds.
-- `GET /:id/status` returns `running` if the process manager has the
-  conversation active, and the stored conversation status otherwise.
 
 ## Lifecycle
 
@@ -109,7 +107,7 @@ The one lifecycle has three vocabularies. One row is one moment:
   write yet. A running conversation has a prompt in flight, according to
   the database.
 - **active** - present in the process manager's in-memory map
-  (`activeQueries`). The busy check (409) and `isRunning()` read the map,
+  (`activeQueries`). The busy check (409) and the stop route read the map,
   not the database. The two usually agree. They disagree briefly at both
   ends of a prompt: the conversation is set `running` before its
   ManagedQuery enters the map, and it stays in the map until just after
@@ -142,10 +140,12 @@ The one lifecycle has three vocabularies. One row is one moment:
   it creates the conversation, stored as `conversations.session_id` and never
   changed. Each prompt asks the SDK (`getSessionInfo`) whether a transcript
   exists under that ID: if not, the prompt starts the session with it
-  (`sessionId`); if so, it continues it (`resume`). A first prompt that
-  reached the CLI leaves a transcript however it ended, so a stopped or
-  failed first prompt is resumed like any other. There are no HTTP or login
-  sessions in this app.
+  (`sessionId`); if so, it continues it (`resume`). The CLI writes the
+  transcript only once a prompt has got some way: a first prompt stopped
+  about 6 seconds in on dock01 left none, and the next prompt started the
+  session afresh under the same ID without the stopped exchange. A first
+  prompt stopped or failing after the model has answered is resumed like
+  any other. There are no HTTP or login sessions in this app.
 
 ## Process, agent, client
 
@@ -181,8 +181,7 @@ The one lifecycle has three vocabularies. One row is one moment:
 ## Smaller terms
 
 - **working directory** - every SDK query runs in `DEFAULT_CWD`, or in
-  `FALLBACK_CWD` when that is unset. `conversations.cwd` is written but
-  never read.
+  `FALLBACK_CWD` when that is unset.
 - **title** - the first prompt with whitespace collapsed, cut to 40
   characters, and ending in an ellipsis when cut.
 - **`new`** - in `POST /new/messages`, a fixed path segment, never a

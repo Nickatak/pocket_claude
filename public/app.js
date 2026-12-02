@@ -14,6 +14,11 @@
 let currentConversationId = null;
 let eventSource = null;
 
+// Bumped by every sync and by starting a new chat. A sync draws its result
+// only if no newer one has started since, so a slow fetch for a conversation
+// that is no longer open, or an older fetch that lands last, is dropped.
+let syncGeneration = 0;
+
 // -- DOM refs --
 
 const messagesContainer = document.getElementById("messages");
@@ -74,7 +79,7 @@ function connectSSE(conversationId) {
         // sending any event, so a bubble still showing "Thinking..." is
         // re-fetched rather than left spinning.
         if (hasConnectedBefore && messagesContainer.querySelector(".message.assistant.running")) {
-          syncConversationState();
+          syncConversationState().catch((error) => console.error("Failed to re-read the conversation:", error));
         }
 
         hasConnectedBefore = true;
@@ -162,13 +167,19 @@ function syncProcessingButtons() {
  * Re-render the conversation from the database. Called wherever the event
  * stream may have missed something: after a send, on opening a
  * conversation, on returning to the app, and when the stream reconnects.
+ *
+ * The screen is replaced only once the fetch has succeeded, so a failed
+ * fetch leaves what was there.
  */
 async function syncConversationState() {
   if (!currentConversationId) return;
 
-  messagesContainer.innerHTML = "";
-
+  const generation = ++syncGeneration;
   const msgs = await api(`/conversations/${currentConversationId}/messages`);
+
+  if (generation !== syncGeneration) return;
+
+  messagesContainer.innerHTML = "";
 
   for (const msg of msgs) {
     renderMessage(msg);
@@ -182,6 +193,10 @@ async function syncConversationState() {
 /**
  * Nothing is drawn on send: the prompt and its "Thinking..." bubble appear
  * when the sync after the POST re-renders from the database.
+ *
+ * The input is emptied at once, so a second tap while the POST is in flight
+ * has nothing to send. The saved draft is kept until the server accepts the
+ * prompt, and if it does not, the text goes back into the input.
  */
 async function sendMessage() {
   const text = promptInput.value.trim();
@@ -191,29 +206,24 @@ async function sendMessage() {
   if (messagesContainer.querySelector(".message.assistant.running")) return;
 
   promptInput.value = "";
-  sessionStorage.removeItem("rc_draft");
   autoResize();
+
+  let result;
 
   try {
     const endpoint = currentConversationId || "new";
-    const result = await api(`/conversations/${endpoint}/messages`, {
+
+    result = await api(`/conversations/${endpoint}/messages`, {
       method: "POST",
       body: JSON.stringify({ message: text }),
     });
-
-    if (!currentConversationId) {
-      currentConversationId = result.conversationId;
-      localStorage.setItem("rc_conversation_id", currentConversationId);
+  } catch (error) {
+    // Anything typed while the POST was in flight is kept instead.
+    if (!promptInput.value) {
+      promptInput.value = text;
+      autoResize();
     }
 
-    // Sync state from server (covers fast-SDK race where the message
-    // already terminal-transitioned before we subscribe to SSE) and
-    // then attach the live event stream.
-    await syncConversationState();
-    connectSSE(currentConversationId);
-  } catch (error) {
-    // Render the failure as an inline assistant bubble so it lands in
-    // the conversation flow rather than a popup.
     renderMessage({
       role: "assistant",
       status: "error",
@@ -221,7 +231,34 @@ async function sendMessage() {
     });
 
     syncProcessingButtons();
+
+    return;
   }
+
+  // Only the sent text's draft: one typed during the POST stays saved.
+  if (sessionStorage.getItem("rc_draft")?.trim() === text) {
+    sessionStorage.removeItem("rc_draft");
+  }
+
+  if (!currentConversationId) {
+    currentConversationId = result.conversationId;
+    localStorage.setItem("rc_conversation_id", currentConversationId);
+  }
+
+  // The sync covers a reply that finished before the event stream was
+  // attached. A failed sync does not undo the send: the prompt is already
+  // running on the server.
+  try {
+    await syncConversationState();
+  } catch (error) {
+    renderMessage({
+      role: "assistant",
+      status: "error",
+      content: `Sent, but the conversation could not be reloaded: ${error.message}`,
+    });
+  }
+
+  connectSSE(currentConversationId);
 }
 
 /** The bubble changes when the stopped event or a sync arrives, not here. */
@@ -278,6 +315,9 @@ async function openConversation(conversationId) {
   } catch (error) {
     console.error("Failed to open conversation:", error);
 
+    // The previous conversation is still drawn; it is not the one now open.
+    messagesContainer.innerHTML = "";
+
     renderMessage({
       role: "assistant",
       status: "error",
@@ -288,6 +328,7 @@ async function openConversation(conversationId) {
 
 /** Nothing reaches the server until the first send, which goes to the `new` route. */
 function startNewChat() {
+  syncGeneration++;
   currentConversationId = null;
   localStorage.removeItem("rc_conversation_id");
   messagesContainer.innerHTML = "";
@@ -402,7 +443,7 @@ document.addEventListener("visibilitychange", () => {
   if (!currentConversationId) return;
   if (!messagesContainer.querySelector(".message.assistant.running")) return;
 
-  syncConversationState();
+  syncConversationState().catch((error) => console.error("Failed to re-read the conversation:", error));
 });
 
 // -- Init --

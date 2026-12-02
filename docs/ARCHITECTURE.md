@@ -139,7 +139,6 @@ All routes are under `/api/conversations`.
 | `POST /new/messages`   | Start a conversation with its first prompt. Returns `202` with `conversationId` and the assistant `messageId` |
 | `POST /:id/messages`   | Send a prompt to an existing conversation. Same `202` response |
 | `POST /:id/stop`       | Abort the running prompt. `404` if none is running             |
-| `GET /:id/status`      | Conversation status and SDK session ID                         |
 | `GET /:id/events`      | SSE stream for the conversation                                |
 
 Only one prompt runs at a time per conversation. A second `POST` while one is
@@ -290,7 +289,7 @@ pinned dependencies, served by the app at `/vendor/marked.min.js` and
 
 Two tables in Postgres on pg01:
 
-- **conversations**: `id` (uuid), `title`, `session_id`, `cwd`, `status`
+- **conversations**: `id` (uuid), `title`, `session_id`, `status`
   (`idle | running | stopped | error`), `created_at`, `updated_at`
 - **messages**: `id` (uuid), `conversation_id` (FK), `role`
   (`user | assistant`), `status` (`running | complete | stopped | error`),
@@ -302,8 +301,6 @@ runs in that session, passed as `sessionId` while the CLI has no transcript
 for it and as `resume` once it has (docs/GLOSSARY.md, session).
 
 `conversations.title` is the first 40 characters of the first prompt.
-`conversations.cwd` is written when the conversation is created but never read
-back; every query runs in `DEFAULT_CWD`.
 
 `conversations.updated_at` is when the last prompt was sent, not when its
 answer landed: the terminal write leaves it alone. The sidebar sorts by it,

@@ -62,17 +62,16 @@ async function seedAssistantMessage(conversationId: string, status: string, cont
 }
 
 describe("createConversation and getConversation", () => {
-  it("stores the id, title, cwd and session ID with status running, and reads it back", async () => {
+  it("stores the id, title and session ID with status running, and reads it back", async () => {
     const id = randomUUID();
     const sessionId = randomUUID();
 
-    await repository.createConversation(id, "/work/dir", "First prompt", sessionId);
+    await repository.createConversation(id, "First prompt", sessionId);
 
     const conversation = await repository.getConversation(id);
 
     assert.equal(conversation?.id, id);
     assert.equal(conversation?.title, "First prompt");
-    assert.equal(conversation?.cwd, "/work/dir");
     assert.equal(conversation?.status, "running");
     assert.equal(conversation?.sessionId, sessionId);
   });
@@ -90,7 +89,7 @@ describe("listConversations", () => {
     for (let i = 0; i < 51; i++) {
       const id = randomUUID();
 
-      await repository.createConversation(id, "/work/dir", `conversation ${i}`, randomUUID());
+      await repository.createConversation(id, `conversation ${i}`, randomUUID());
       await setConversationUpdatedAt(id, new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString());
       ids.push(id);
     }
@@ -108,7 +107,7 @@ describe("updateConversationStatus", () => {
     const id = randomUUID();
     const sessionId = randomUUID();
 
-    await repository.createConversation(id, "/work/dir", "a", sessionId);
+    await repository.createConversation(id, "a", sessionId);
     await setConversationUpdatedAt(id, "2026-01-01T00:00:00Z");
     await repository.updateConversationStatus(id, "idle");
 
@@ -125,7 +124,7 @@ describe("insertUserMessage and getMessages", () => {
     const conversationId = randomUUID();
     const messageId = randomUUID();
 
-    await repository.createConversation(conversationId, "/work/dir", "a", randomUUID());
+    await repository.createConversation(conversationId, "a", randomUUID());
     await repository.insertUserMessage(messageId, conversationId, "hello there");
 
     const [message] = await repository.getMessages(conversationId);
@@ -140,8 +139,8 @@ describe("insertUserMessage and getMessages", () => {
     const conversationId = randomUUID();
     const otherConversationId = randomUUID();
 
-    await repository.createConversation(conversationId, "/work/dir", "a", randomUUID());
-    await repository.createConversation(otherConversationId, "/work/dir", "b", randomUUID());
+    await repository.createConversation(conversationId, "a", randomUUID());
+    await repository.createConversation(otherConversationId, "b", randomUUID());
 
     const later = randomUUID();
     const earlier = randomUUID();

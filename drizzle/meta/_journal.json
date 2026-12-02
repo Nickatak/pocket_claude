@@ -29,6 +29,13 @@
       "when": 1796180006443,
       "tag": "0003_session_id_not_null",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796182385656,
+      "tag": "0004_drop_conversations_cwd",
+      "breakpoints": true
     }
   ]
 }

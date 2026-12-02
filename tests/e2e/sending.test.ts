@@ -111,7 +111,7 @@ test("nothing is sent while a reply is running, and the typed text is kept", asy
   expect(app.sdk.count).toBe(2);
 });
 
-test("the input and saved draft are cleared before the request goes out, so a second tap has nothing to send", async ({ page, app }) => {
+test("the input clears before the request goes out, so a second tap has nothing to send, and the draft is kept until the server accepts", async ({ page, app }) => {
   await openApp(page, app);
 
   let releaseRequest: () => void = () => {};
@@ -127,7 +127,7 @@ test("the input and saved draft are cleared before the request goes out, so a se
   await ui(page).send.click();
 
   await expect(ui(page).input).toHaveValue("");
-  expect(await page.evaluate(() => sessionStorage.getItem("rc_draft"))).toBeNull();
+  expect(await page.evaluate(() => sessionStorage.getItem("rc_draft"))).toBe("only once");
 
   // A second tap while the first request is in flight.
   await ui(page).send.click();
@@ -137,9 +137,10 @@ test("the input and saved draft are cleared before the request goes out, so a se
   expect((await app.sdk.nextPrompt()).prompt).toBe("only once");
   await expect(ui(page).userMessages).toHaveText(["only once"]);
   expect(app.sdk.count).toBe(1);
+  expect(await page.evaluate(() => sessionStorage.getItem("rc_draft"))).toBeNull();
 });
 
-test("a failed send shows the server's reason as an error bubble", async ({ page, app }) => {
+test("a send the server rejects shows its reason and puts the prompt back in the input", async ({ page, app }) => {
   const missingConversation = randomUUID();
 
   // A conversation the phone remembers but the database doesn't have.
@@ -150,6 +151,38 @@ test("a failed send shows the server's reason as an error bubble", async ({ page
 
   await expect(page.locator(".message.assistant.error")).toHaveText(`Error: Conversation not found: ${missingConversation}`);
   await expect(ui(page).send).toBeVisible();
+  await expect(ui(page).input).toHaveValue("hello");
+  expect(await page.evaluate(() => sessionStorage.getItem("rc_draft"))).toBe("hello");
+});
+
+test("a send that never reaches the server puts the prompt back in the input", async ({ page, app }) => {
+  await openApp(page, app);
+
+  await page.route("**/api/conversations/new/messages", (route) => route.abort("internetdisconnected"));
+
+  await ui(page).input.fill("a long prompt typed on the train");
+  await ui(page).send.click();
+
+  await expect(page.locator(".message.assistant.error")).toBeVisible();
+  await expect(ui(page).input).toHaveValue("a long prompt typed on the train");
+  expect(app.sdk.count).toBe(0);
+});
+
+test("a send the server accepted is not put back when the reload after it fails", async ({ page, app }) => {
+  await openApp(page, app);
+
+  await page.route("**/api/conversations/*/messages", (route) =>
+    route.request().method() === "GET" ? route.abort("internetdisconnected") : route.continue(),
+  );
+
+  await ui(page).input.fill("sent once");
+  await ui(page).send.click();
+
+  expect((await app.sdk.nextPrompt()).prompt).toBe("sent once");
+
+  await expect(page.locator(".message.assistant.error")).toContainText("Sent, but the conversation could not be reloaded");
+  await expect(ui(page).input).toHaveValue("");
+  expect(await page.evaluate(() => sessionStorage.getItem("rc_draft"))).toBeNull();
 });
 
 test("a second event for a reply already shown changes nothing", async ({ page, app }) => {

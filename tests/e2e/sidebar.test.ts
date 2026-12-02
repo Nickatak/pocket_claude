@@ -93,3 +93,62 @@ test("New Chat clears the chat and forgets the conversation, and the next send s
   await expect(ui(page).userMessages).toHaveText(["a fresh start"]);
   expect(await repository.listConversations()).toHaveLength(2);
 });
+
+test("a slow load of one conversation is not drawn after another has been opened", async ({ page, app }) => {
+  const first = await seedConversation({
+    title: "first",
+    updatedAt: minutesAgo(20),
+    messages: [{ role: "user", content: "in the first" }],
+  });
+
+  await seedConversation({
+    title: "second",
+    updatedAt: minutesAgo(10),
+    messages: [{ role: "user", content: "in the second" }],
+  });
+
+  let releaseFirst: () => void = () => {};
+
+  const firstHeld = new Promise<void>((resolve) => (releaseFirst = resolve));
+
+  await page.route(`**/api/conversations/${first}/messages`, async (route) => {
+    await firstHeld;
+    await route.continue();
+  });
+
+  await openApp(page, app, first);
+  await ui(page).sidebarOpen.click();
+  await ui(page).conversationItems.filter({ hasText: "second" }).click();
+
+  await expect(ui(page).messages).toHaveText(["in the second"]);
+
+  const firstLoaded = page.waitForResponse(`**/api/conversations/${first}/messages`);
+
+  releaseFirst();
+  await firstLoaded;
+
+  await expect(ui(page).messages).toHaveText(["in the second"]);
+});
+
+test("a slow load is not drawn into a New Chat started while it was in flight", async ({ page, app }) => {
+  const existing = await seedConversation({ title: "existing", messages: [{ role: "user", content: "an old question" }] });
+
+  let releaseLoad: () => void = () => {};
+
+  const loadHeld = new Promise<void>((resolve) => (releaseLoad = resolve));
+
+  await page.route(`**/api/conversations/${existing}/messages`, async (route) => {
+    await loadHeld;
+    await route.continue();
+  });
+
+  await openApp(page, app, existing);
+  await ui(page).newChat.click();
+
+  const loaded = page.waitForResponse(`**/api/conversations/${existing}/messages`);
+
+  releaseLoad();
+  await loaded;
+
+  await expect(ui(page).messages).toHaveCount(0);
+});

@@ -143,7 +143,7 @@ jobs:
           test "$(status -X POST -H 'Content-Type: application/json' -d "$prompt" \
             http://127.0.0.1:9800/api/conversations/not-a-uuid/messages)" = 404
           test "$(status http://127.0.0.1:9800/api/conversations/not-a-uuid/messages)" = 404
-          test "$(status http://127.0.0.1:9800/api/conversations/not-a-uuid/status)" = 404
+          test "$(status http://127.0.0.1:9800/api/conversations/not-a-uuid/events)" = 404
 
           # Starting a conversation is its own route, not an :id of "new", so
           # it must still be reached; an empty body stops it before any SDK run.
@@ -185,7 +185,7 @@ jobs:
 
           api=http://127.0.0.1:9800/api/conversations/$conversation
 
-          test "$(curl -fsS $api/status | jq -r .status)" = "stopped"
+          test "$(curl -fsS http://127.0.0.1:9800/api/conversations | jq -r --arg id $conversation '.[] | select(.id == $id) | .status')" = "stopped"
           test "$(curl -fsS $api/messages | jq -r --arg id $orphan '.[] | select(.id == $id) | .status')" = "stopped"
           test "$(curl -fsS $api/messages | jq -r --arg id $orphan '.[] | select(.id == $id) | .content')" = "(stopped: server restarted)"
           test "$(curl -fsS $api/messages | jq -r --arg id $finished '.[] | select(.id == $id) | "\(.status) \(.content)"')" = "complete an earlier answer"
