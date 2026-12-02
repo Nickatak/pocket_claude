@@ -166,7 +166,7 @@ jobs:
 
           docker run --rm --network host -e PGPASSWORD=ci postgres:17 \
             psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d pocket_claude_ci -c "
-              INSERT INTO conversations (id, title, status) VALUES ('$conversation', 'crashed', 'running');
+              INSERT INTO conversations (id, title, status, session_id) VALUES ('$conversation', 'crashed', 'running', 'a-session');
               INSERT INTO messages (id, conversation_id, role, status, content, created_at)
                 VALUES ('$finished', '$conversation', 'assistant', 'complete', 'an earlier answer', now() - interval '1 minute');
               INSERT INTO messages (id, conversation_id, role, status) VALUES ('$orphan', '$conversation', 'assistant', 'running');"

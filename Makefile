@@ -1,4 +1,4 @@
-.PHONY: help dev build start stop restart logs clean sync-claude sync-phone docker-up docker-down docker-logs docker-rebuild docker-shell db-up db-down db-logs db-generate test-db test-e2e
+.PHONY: help dev build clean sync-claude sync-phone docker-up docker-down docker-logs docker-rebuild docker-shell db-up db-down db-logs db-generate test-db test-e2e
 
 # ============================================================================
 # HELP

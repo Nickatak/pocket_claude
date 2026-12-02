@@ -121,7 +121,7 @@ path fails the test instead of hanging the run.
 
 Code that needs the outside world is handed it rather than importing it, so a
 test can hand it a fake. `ManagedQuery` and the process manager get the SDK's
-`query` function, the system prompt and the timeout from
+`query` function, the transcript lookup, the system prompt and the timeout from
 `createProcessManager()`; the routes get the process manager from `buildApp()`
 in `src/app.ts`; shutdown gets what it closes from `createShutdown()`. Only
 `src/server.ts` wires the real pieces, and importing it starts the server, so

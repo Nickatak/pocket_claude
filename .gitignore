@@ -1,14 +1,6 @@
 node_modules/
 dist/
-data/
 .env
-.env.actual
-.env.production
-*.db
-*.db-wal
-*.db-shm
-pmbootstrap/
-pmbootstrap-venv/
 config/CLAUDE.md
 .claude/
 scratch/

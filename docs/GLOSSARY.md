@@ -192,5 +192,6 @@ The one lifecycle has three vocabularies. One row is one moment:
   It has nothing to do with model tokens; "token streaming" in
   ARCHITECTURE.md means streaming text deltas, which the app does not do.
 - **config (injected)** - `ManagedQueryConfig` and `ProcessManagerConfig`:
-  the outside world (the SDK entry point, the phone system prompt, the
-  timeout, the working directory), handed in so tests can swap in fakes.
+  the outside world (the SDK entry point, the transcript lookup
+  `SessionExists`, the phone system prompt, the timeout, the working
+  directory), handed in so tests can swap in fakes.
