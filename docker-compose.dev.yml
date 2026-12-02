@@ -2,7 +2,10 @@
 #
 # The app itself runs on the host via `npm run dev` (tsx watch) for
 # fast iteration. Bring up the DB with `make db-up` and point your
-# local .env DATABASE_URL at localhost:5432.
+# local .env DATABASE_URL at localhost:5543.
+#
+# The project's local Postgres instances use 5543-5545 (this one, then the
+# test DBs in the Makefile), clear of the 5432/5433 other projects publish.
 #
 # This file is intentionally separate from docker-compose.yml (the prod
 # stack). They never merge - each is `up`/`down` independently.
@@ -12,7 +15,7 @@ services:
     image: postgres:17
     restart: unless-stopped
     ports:
-      - "5433:5432"
+      - "5543:5432"
     environment:
       - POSTGRES_USER=dev
       - POSTGRES_PASSWORD=dev
