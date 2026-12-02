@@ -10,7 +10,7 @@
  * Owns:
  *   - The assistant message row in the DB (insert at construct, update
  *     at terminal)
- *   - The conversation's status + sessionId on terminal
+ *   - The conversation's status on terminal
  *   - One SSE message_transition event on terminal
  *
  * If the client is connected when the terminal event fires it sees the
@@ -47,14 +47,23 @@ export type RunQuery = (params: {
 }) => AsyncIterable<{ type: string }>;
 
 /**
- * What every ManagedQuery needs from outside: the SDK entry point, the
- * phone system prompt (sent as systemPrompt.append, so it coexists with
- * project-level CLAUDE.md files in any working directory), and the prompt
- * timeout. Passed in rather than imported or read at module load, so the
- * class can be tested without the SDK or config/CLAUDE.md.
+ * Whether Claude Code has a transcript for this session ID in the project
+ * folder of this working directory, the folder `resume` reads from. In
+ * production this is the SDK's getSessionInfo.
+ */
+export type SessionExists = (sessionId: string, cwd: string) => Promise<boolean>;
+
+/**
+ * What every ManagedQuery needs from outside: the SDK entry point and
+ * transcript lookup, the phone system prompt (sent as systemPrompt.append,
+ * so it coexists with project-level CLAUDE.md files in any working
+ * directory), and the prompt timeout. Passed in rather than imported or
+ * read at module load, so the class can be tested without the SDK or
+ * config/CLAUDE.md.
  */
 export interface ManagedQueryConfig {
   runQuery: RunQuery;
+  sessionExists: SessionExists;
   systemPrompt: string;
   timeoutMs: number;
 }
@@ -75,7 +84,7 @@ export class ManagedQuery {
   readonly conversationId: string;
   private readonly config: ManagedQueryConfig;
   private readonly cwd: string;
-  private readonly resumeSessionId?: string;
+  private readonly sessionId: string;
   private readonly abortController = new AbortController();
   private readonly timeoutId: NodeJS.Timeout;
 
@@ -87,14 +96,14 @@ export class ManagedQuery {
     id: string,
     conversationId: string,
     cwd: string,
-    resumeSessionId: string | undefined,
+    sessionId: string,
     prompt: string,
   ) {
     this.config = config;
     this.id = id;
     this.conversationId = conversationId;
     this.cwd = cwd;
-    this.resumeSessionId = resumeSessionId;
+    this.sessionId = sessionId;
 
     this.timeoutId = setTimeout(() => {
       this.abortController.abort();
@@ -119,7 +128,7 @@ export class ManagedQuery {
     config: ManagedQueryConfig,
     conversationId: string,
     cwd: string,
-    resumeSessionId: string | undefined,
+    sessionId: string,
     prompt: string,
   ): Promise<ManagedQuery> {
     const id = randomUUID();
@@ -131,7 +140,7 @@ export class ManagedQuery {
       status: "running",
     });
 
-    return new ManagedQuery(config, id, conversationId, cwd, resumeSessionId, prompt);
+    return new ManagedQuery(config, id, conversationId, cwd, sessionId, prompt);
   }
 
   get inProgress(): boolean {
@@ -150,10 +159,6 @@ export class ManagedQuery {
    * SDK throws or ends without a result event.
    */
   private async run(prompt: string): Promise<void> {
-    // Starts as the resumed session, so a prompt that gets no result event
-    // leaves the conversation's session ID as it was.
-    let resultSessionId = this.resumeSessionId ?? "";
-
     try {
       // No auth here: the CLI subprocess inherits this process's
       // environment, CLAUDE_CODE_OAUTH_TOKEN included.
@@ -170,12 +175,20 @@ export class ManagedQuery {
         settingSources: ["project"],
       };
 
-      if (this.resumeSessionId) {
-        options.resume = this.resumeSessionId;
+      // The CLI refuses to start a session under an ID that already has a
+      // transcript, and cannot resume one that has none. The transcript is
+      // the record of whether an earlier prompt reached the CLI, so it
+      // decides, whatever that prompt's outcome was.
+      const resume = await this.config.sessionExists(this.sessionId, this.cwd);
+
+      if (resume) {
+        options.resume = this.sessionId;
+      } else {
+        options.sessionId = this.sessionId;
       }
 
       console.log(
-        `[mq] starting query conv=${this.conversationId} msg=${this.id} model=${MODEL} cwd=${this.cwd} hasResume=${!!this.resumeSessionId}`,
+        `[mq] starting query conv=${this.conversationId} msg=${this.id} model=${MODEL} cwd=${this.cwd} session=${this.sessionId} resume=${resume}`,
       );
 
       const sdk = this.config.runQuery({ prompt, options });
@@ -184,7 +197,6 @@ export class ManagedQuery {
         if (event.type !== "result") continue;
 
         const resultEvent = event as ResultEvent & {
-          session_id?: string;
           modelUsage?: Record<string, unknown>;
         };
 
@@ -193,10 +205,6 @@ export class ManagedQuery {
         console.log(
           `[mq] result conv=${this.conversationId} msg=${this.id} subtype=${resultEvent.subtype} is_error=${resultEvent.is_error} api_error_status=${resultEvent.api_error_status} terminal_reason=${resultEvent.terminal_reason} models=${Object.keys(resultEvent.modelUsage ?? {}).join(",")}`,
         );
-
-        if (resultEvent.session_id) {
-          resultSessionId = resultEvent.session_id;
-        }
 
         const outcome = resultOutcome(resultEvent);
 
@@ -232,16 +240,16 @@ export class ManagedQuery {
         this.error = "Query ended without a terminal result event";
       }
 
-      await this.persistTerminal(resultSessionId);
+      await this.persistTerminal();
     }
   }
 
   /**
    * The terminal write: the message's status and content, the
-   * conversation's status and session ID, then the SSE event. updated_at is
-   * left alone, so the sidebar stays ordered by when prompts were sent.
+   * conversation's status, then the SSE event. updated_at is left alone, so
+   * the sidebar stays ordered by when prompts were sent.
    */
-  private async persistTerminal(sessionId: string): Promise<void> {
+  private async persistTerminal(): Promise<void> {
     const finalContent =
       this.status === "success"
         ? this.text ?? ""
@@ -263,12 +271,9 @@ export class ManagedQuery {
     const conversationStatus: "idle" | "stopped" | "error" =
       terminal === "success" ? "idle" : terminal;
 
-    const updates: Record<string, unknown> = { status: conversationStatus };
-    if (sessionId) updates.sessionId = sessionId;
-
     await getDb()
       .update(conversations)
-      .set(updates)
+      .set({ status: conversationStatus })
       .where(eq(conversations.id, this.conversationId));
 
     emitter.emit(this.conversationId, {

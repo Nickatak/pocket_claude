@@ -9,7 +9,7 @@
  */
 
 import type { Server } from "http";
-import { query } from "@anthropic-ai/claude-agent-sdk";
+import { getSessionInfo, query } from "@anthropic-ai/claude-agent-sdk";
 import { buildApp } from "./app";
 import { closeDb, runMigrations } from "./db/index";
 import { stopOrphanedRuns } from "./db/repository";
@@ -44,6 +44,7 @@ async function main(): Promise<void> {
 
   const processManager = createProcessManager({
     runQuery: query,
+    sessionExists: async (sessionId, cwd) => (await getSessionInfo(sessionId, { dir: cwd })) !== undefined,
     systemPrompt,
     timeoutMs: PROMPT_TIMEOUT_MS,
     cwd: resolveCwd(process.env),

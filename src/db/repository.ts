@@ -10,11 +10,15 @@ import { conversations, messages } from "./schema";
 
 // -- Conversations --
 
-/** Created `running`, because a conversation only ever starts with its first prompt. */
+/**
+ * Created `running`, because a conversation only ever starts with its
+ * first prompt. The session ID never changes after this.
+ */
 export async function createConversation(
   id: string,
   cwd: string,
   title: string,
+  sessionId: string,
 ): Promise<void> {
   const db = getDb();
 
@@ -22,6 +26,7 @@ export async function createConversation(
     id,
     cwd,
     title,
+    sessionId,
     status: "running",
   });
 }
@@ -57,21 +62,12 @@ export async function listConversations(limit = 50) {
 export async function updateConversationStatus(
   conversationId: string,
   status: "idle" | "running" | "stopped" | "error",
-  sessionId?: string,
 ): Promise<void> {
   const db = getDb();
-  const updates: Record<string, unknown> = {
-    status,
-    updatedAt: sql`now()`,
-  };
-
-  if (sessionId !== undefined) {
-    updates.sessionId = sessionId;
-  }
 
   await db
     .update(conversations)
-    .set(updates)
+    .set({ status, updatedAt: sql`now()` })
     .where(eq(conversations.id, conversationId));
 }
 

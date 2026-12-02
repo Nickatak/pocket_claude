@@ -40,6 +40,7 @@ beforeEach(async () => {
 
 const SYSTEM_PROMPT = "phone system prompt for tests";
 const CWD = "/work/dir";
+const SESSION_ID = "00000000-0000-4000-8000-00000000005e";
 
 /**
  * A limit for tests that wait on an abort. The prompt timeout in config()
@@ -114,19 +115,22 @@ function success(text: string, sessionId?: string): SdkEvent {
   return { type: "result", subtype: "success", is_error: false, result: text, ...(sessionId ? { session_id: sessionId } : {}) };
 }
 
+/** A config whose session has no transcript yet, unless the test overrides sessionExists. */
 function config(sdk: FakeSdk, overrides: Partial<ManagedQueryConfig> = {}): ManagedQueryConfig {
-  return { runQuery: sdk.runQuery, systemPrompt: SYSTEM_PROMPT, timeoutMs: 60_000, ...overrides };
+  return {
+    runQuery: sdk.runQuery,
+    sessionExists: async () => false,
+    systemPrompt: SYSTEM_PROMPT,
+    timeoutMs: 60_000,
+    ...overrides,
+  };
 }
 
 /** A conversation in the state runPrompt leaves it in before ManagedQuery starts. */
-async function runningConversation(sessionId?: string): Promise<string> {
+async function runningConversation(): Promise<string> {
   const id = randomUUID();
 
-  await repository.createConversation(id, CWD, "a conversation");
-
-  if (sessionId) {
-    await repository.updateConversationStatus(id, "running", sessionId);
-  }
+  await repository.createConversation(id, CWD, "a conversation", SESSION_ID);
 
   return id;
 }
@@ -159,17 +163,17 @@ describe("ManagedQuery", () => {
       yield success("done");
     });
 
-    const query = await ManagedQuery.create(config(sdk), conversationId, CWD, undefined, "hi");
+    const query = await ManagedQuery.create(config(sdk), conversationId, CWD, SESSION_ID, "hi");
 
     await query.done;
 
     assert.equal(statusWhenSdkWasRead, "running");
   });
 
-  it("stores a successful reply as complete, sets the conversation idle and saves the session ID", async () => {
+  it("stores a successful reply as complete and sets the conversation idle", async () => {
     const conversationId = await runningConversation();
-    const sdk = yielding(success("Here is **the answer**.", "session-1"));
-    const query = await ManagedQuery.create(config(sdk), conversationId, CWD, undefined, "hi");
+    const sdk = yielding(success("Here is **the answer**."));
+    const query = await ManagedQuery.create(config(sdk), conversationId, CWD, SESSION_ID, "hi");
 
     await query.done;
 
@@ -179,7 +183,6 @@ describe("ManagedQuery", () => {
     assert.equal(message?.status, "complete");
     assert.equal(message?.content, "Here is **the answer**.");
     assert.equal(conversation?.status, "idle");
-    assert.equal(conversation?.sessionId, "session-1");
   });
 
   it("stores a result flagged is_error as an error with the SDK's message and diagnostics", async () => {
@@ -194,7 +197,7 @@ describe("ManagedQuery", () => {
       result: "There's an issue with the selected model.",
     });
 
-    const query = await ManagedQuery.create(config(sdk), conversationId, CWD, undefined, "hi");
+    const query = await ManagedQuery.create(config(sdk), conversationId, CWD, SESSION_ID, "hi");
 
     await query.done;
 
@@ -209,7 +212,7 @@ describe("ManagedQuery", () => {
     const conversationId = await runningConversation();
 
     const sdk = yielding({ type: "result", subtype: "error_max_turns", is_error: true, errors: ["Reached maximum number of turns"] });
-    const query = await ManagedQuery.create(config(sdk), conversationId, CWD, undefined, "hi");
+    const query = await ManagedQuery.create(config(sdk), conversationId, CWD, SESSION_ID, "hi");
 
     await query.done;
 
@@ -221,7 +224,7 @@ describe("ManagedQuery", () => {
 
   it("stores an SDK that throws as an error carrying the thrown message", async () => {
     const conversationId = await runningConversation();
-    const query = await ManagedQuery.create(config(throwing("spawn claude ENOENT")), conversationId, CWD, undefined, "hi");
+    const query = await ManagedQuery.create(config(throwing("spawn claude ENOENT")), conversationId, CWD, SESSION_ID, "hi");
 
     await query.done;
 
@@ -234,7 +237,7 @@ describe("ManagedQuery", () => {
 
   it("stores a prompt stopped mid-run as stopped, with the conversation stopped", ABORT_TEST_LIMIT, async () => {
     const conversationId = await runningConversation();
-    const query = await ManagedQuery.create(config(waitingForAbort()), conversationId, CWD, undefined, "hi");
+    const query = await ManagedQuery.create(config(waitingForAbort()), conversationId, CWD, SESSION_ID, "hi");
 
     query.stop();
     await query.done;
@@ -248,7 +251,7 @@ describe("ManagedQuery", () => {
 
   it("stops a prompt that runs past the timeout, recording it as stopped", ABORT_TEST_LIMIT, async () => {
     const conversationId = await runningConversation();
-    const query = await ManagedQuery.create(config(waitingForAbort(), { timeoutMs: 50 }), conversationId, CWD, undefined, "hi");
+    const query = await ManagedQuery.create(config(waitingForAbort(), { timeoutMs: 50 }), conversationId, CWD, SESSION_ID, "hi");
 
     await query.done;
 
@@ -261,7 +264,7 @@ describe("ManagedQuery", () => {
   it("stores an error when the SDK's events end without a result", async () => {
     const conversationId = await runningConversation();
     const sdk = yielding({ type: "system", subtype: "init" }, { type: "assistant" });
-    const query = await ManagedQuery.create(config(sdk), conversationId, CWD, undefined, "hi");
+    const query = await ManagedQuery.create(config(sdk), conversationId, CWD, SESSION_ID, "hi");
 
     await query.done;
 
@@ -283,7 +286,7 @@ describe("ManagedQuery", () => {
       yield success("a second result");
     });
 
-    const query = await ManagedQuery.create(config(sdk), conversationId, CWD, undefined, "hi");
+    const query = await ManagedQuery.create(config(sdk), conversationId, CWD, SESSION_ID, "hi");
 
     await query.done;
 
@@ -302,7 +305,7 @@ describe("ManagedQuery", () => {
       }
     });
 
-    const query = await ManagedQuery.create(config(yielding(success("the answer"))), conversationId, CWD, undefined, "hi");
+    const query = await ManagedQuery.create(config(yielding(success("the answer"))), conversationId, CWD, SESSION_ID, "hi");
 
     await query.done;
 
@@ -313,35 +316,50 @@ describe("ManagedQuery", () => {
     assert.deepEqual(await Promise.all(statusesSeenByListener), ["complete"]);
   });
 
-  it("keeps the previous session ID when the result carries none, including on error", async () => {
-    const answeredWithoutSession = await runningConversation("session-before");
-    const answered = await ManagedQuery.create(config(yielding(success("ok"))), answeredWithoutSession, CWD, "session-before", "hi");
+  it("leaves the conversation's session ID unchanged however the prompt ends, even when the result names another", ABORT_TEST_LIMIT, async () => {
+    const endings: [string, FakeSdk][] = [
+      ["a result naming another session", yielding(success("ok", "another-session"))],
+      ["a thrown SDK error", throwing("boom")],
+      ["a stop", waitingForAbort()],
+    ];
 
-    await answered.done;
+    for (const [ending, sdk] of endings) {
+      const conversationId = await runningConversation();
+      const query = await ManagedQuery.create(config(sdk), conversationId, CWD, SESSION_ID, "hi");
 
-    assert.equal((await repository.getConversation(answeredWithoutSession))?.sessionId, "session-before");
+      if (ending === "a stop") query.stop();
 
-    const failedWithoutSession = await runningConversation("session-before");
-    const failed = await ManagedQuery.create(config(throwing("boom")), failedWithoutSession, CWD, "session-before", "hi");
+      await query.done;
 
-    await failed.done;
-
-    assert.equal((await repository.getConversation(failedWithoutSession))?.sessionId, "session-before");
+      assert.equal((await repository.getConversation(conversationId))?.sessionId, SESSION_ID, ending);
+    }
   });
 
-  it("stores a new session ID from the result in place of the previous one", async () => {
-    const conversationId = await runningConversation("session-before");
-    const query = await ManagedQuery.create(config(yielding(success("ok", "session-after"))), conversationId, CWD, "session-before", "hi");
+  it("records an error without starting the SDK when the transcript lookup fails", async () => {
+    const conversationId = await runningConversation();
+    const sdk = yielding(success("never sent"));
+
+    const failingLookup = config(sdk, {
+      sessionExists: async () => {
+        throw new Error("EACCES: permission denied, open '/home/nick/.claude/projects'");
+      },
+    });
+
+    const query = await ManagedQuery.create(failingLookup, conversationId, CWD, SESSION_ID, "hi");
 
     await query.done;
 
-    assert.equal((await repository.getConversation(conversationId))?.sessionId, "session-after");
+    const message = await assistantMessage(conversationId, query.id);
+
+    assert.equal(sdk.calls.length, 0);
+    assert.equal(message?.status, "error");
+    assert.equal(message?.content, "Error: EACCES: permission denied, open '/home/nick/.claude/projects'");
   });
 
   it("asks the SDK for the pinned model, the cwd, bypassPermissions, the phone prompt and project settings only", async () => {
     const conversationId = await runningConversation();
     const sdk = yielding(success("ok"));
-    const query = await ManagedQuery.create(config(sdk), conversationId, CWD, undefined, "the prompt text");
+    const query = await ManagedQuery.create(config(sdk), conversationId, CWD, SESSION_ID, "the prompt text");
 
     await query.done;
 
@@ -356,17 +374,39 @@ describe("ManagedQuery", () => {
     assert.deepEqual(options.systemPrompt, { type: "preset", preset: "claude_code", append: SYSTEM_PROMPT });
     assert.deepEqual(options.settingSources, ["project"]);
     assert.ok(options.abortController instanceof AbortController);
-    assert.equal("resume" in options, false);
   });
 
-  it("asks the SDK to resume the conversation's session when it has one", async () => {
-    const conversationId = await runningConversation("session-before");
+  it("starts the session under the conversation's ID when it has no transcript yet", async () => {
+    const conversationId = await runningConversation();
+    const lookedUp: [string, string][] = [];
     const sdk = yielding(success("ok"));
-    const query = await ManagedQuery.create(config(sdk), conversationId, CWD, "session-before", "hi");
+
+    const noTranscript = config(sdk, {
+      sessionExists: async (sessionId, cwd) => {
+        lookedUp.push([sessionId, cwd]);
+
+        return false;
+      },
+    });
+
+    const query = await ManagedQuery.create(noTranscript, conversationId, CWD, SESSION_ID, "hi");
 
     await query.done;
 
-    assert.equal(sdk.calls[0].options.resume, "session-before");
+    assert.deepEqual(lookedUp, [[SESSION_ID, CWD]]);
+    assert.equal(sdk.calls[0].options.sessionId, SESSION_ID);
+    assert.equal("resume" in sdk.calls[0].options, false);
+  });
+
+  it("resumes the conversation's session when its transcript exists", async () => {
+    const conversationId = await runningConversation();
+    const sdk = yielding(success("ok"));
+    const query = await ManagedQuery.create(config(sdk, { sessionExists: async () => true }), conversationId, CWD, SESSION_ID, "hi");
+
+    await query.done;
+
+    assert.equal(sdk.calls[0].options.resume, SESSION_ID);
+    assert.equal("sessionId" in sdk.calls[0].options, false);
   });
 
   it("resolves done only once the terminal write has landed", ABORT_TEST_LIMIT, async () => {
@@ -381,7 +421,7 @@ describe("ManagedQuery", () => {
       yield success("late answer");
     });
 
-    const query = await ManagedQuery.create(config(sdk), conversationId, CWD, undefined, "hi");
+    const query = await ManagedQuery.create(config(sdk), conversationId, CWD, SESSION_ID, "hi");
     let doneResolved = false;
 
     void query.done.then(() => (doneResolved = true));

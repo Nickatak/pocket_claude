@@ -296,9 +296,10 @@ Two tables in Postgres on pg01:
   (`user | assistant`), `status` (`running | complete | stopped | error`),
   `content`, `created_at`
 
-SDK session resumption is the `conversations.session_id` column - the SDK
-returns a session ID in its result event, we store it, and pass it as `resume`
-on subsequent prompts in the same conversation.
+SDK session resumption is the `conversations.session_id` column: a UUID the
+app picks when it creates the conversation. Every prompt in the conversation
+runs in that session, passed as `sessionId` while the CLI has no transcript
+for it and as `resume` once it has (docs/GLOSSARY.md, session).
 
 `conversations.title` is the first 40 characters of the first prompt.
 `conversations.cwd` is written when the conversation is created but never read
@@ -380,7 +381,8 @@ endpoint and the shutdown handler can find them.
   Code 2.1.280 or newer, so the SDK is pinned to 0.3.332, which ships 2.1.332
 - `permissionMode: bypassPermissions`
 - `abortController` passed to the SDK - stop, timeout and shutdown all abort through it
-- `resume` set to the stored session ID when the conversation has one
+- `sessionId` or `resume` set to the conversation's session ID, by whether
+  `getSessionInfo` finds a transcript for it in `DEFAULT_CWD`'s project folder
 - `cwd` is `DEFAULT_CWD` for every conversation
 - `settingSources: ["project"]` - project-level settings and CLAUDE.md load,
   user-level ones do not

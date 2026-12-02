@@ -29,6 +29,26 @@ test("Stop ends a running reply, which then shows as stopped", async ({ page, ap
   expect(conversation.status).toBe("stopped");
 });
 
+test("a send after stopping the first reply resumes the session that first prompt started", async ({ page, app }) => {
+  await openApp(page, app);
+
+  await ui(page).input.fill("remember the word OSPREY");
+  await ui(page).send.click();
+
+  const first = await app.sdk.nextPrompt();
+
+  await ui(page).stop.click();
+  await expect(page.locator(".message.assistant.stopped")).toHaveText("(stopped)");
+
+  await ui(page).input.fill("what was the word?");
+  await ui(page).send.click();
+
+  const second = await app.sdk.nextPrompt();
+
+  expect(first.options.sessionId).toEqual(expect.any(String));
+  expect(second.options.resume).toBe(first.options.sessionId);
+});
+
 test("when the event stream reconnects, a reply still shown as running is re-read", async ({ page, app }) => {
   await openApp(page, app);
 

@@ -22,6 +22,13 @@
       "when": 1777884784810,
       "tag": "0002_simple_thena",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796180006443,
+      "tag": "0003_session_id_not_null",
+      "breakpoints": true
     }
   ]
 }

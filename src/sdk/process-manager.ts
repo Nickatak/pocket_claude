@@ -96,9 +96,12 @@ export function createProcessManager(config: ProcessManagerConfig): ProcessManag
     conversationId: string | undefined,
     promptText: string,
   ): Promise<{ conversationId: string; messageId: string }> {
+    let sessionId: string;
+
     if (!conversationId) {
       conversationId = randomUUID();
-      await repository.createConversation(conversationId, config.cwd, deriveTitle(promptText));
+      sessionId = randomUUID();
+      await repository.createConversation(conversationId, config.cwd, deriveTitle(promptText), sessionId);
     } else {
       if (activeQueries.has(conversationId)) {
         throw new ConversationBusyError();
@@ -106,24 +109,24 @@ export function createProcessManager(config: ProcessManagerConfig): ProcessManag
 
       // Checked before any write: an unknown ID would otherwise update no
       // rows and then fail the user message's foreign key.
-      if (!(await repository.getConversation(conversationId))) {
+      const conversation = await repository.getConversation(conversationId);
+
+      if (!conversation) {
         throw new ConversationNotFoundError(conversationId);
       }
 
+      sessionId = conversation.sessionId;
       await repository.updateConversationStatus(conversationId, "running");
     }
 
     const userMessageId = randomUUID();
     await repository.insertUserMessage(userMessageId, conversationId, promptText);
 
-    const conversation = await repository.getConversation(conversationId);
-    const resumeSessionId = conversation?.sessionId ?? undefined;
-
     const mq = await ManagedQuery.create(
       config,
       conversationId,
       config.cwd,
-      resumeSessionId,
+      sessionId,
       promptText,
     );
 

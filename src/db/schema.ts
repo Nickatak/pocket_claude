@@ -1,6 +1,7 @@
 /**
  * The database tables. A conversation is one sidebar entry and holds the
- * Claude Code session ID its prompts resume. A message is one user prompt
+ * Claude Code session ID its prompts run in, chosen when the conversation
+ * is created. A message is one user prompt
  * or one assistant reply. The status values of each are explained in
  * docs/GLOSSARY.md.
  */
@@ -12,7 +13,7 @@ export const conversations = pgTable("conversations", {
 
   title: text("title"),
 
-  sessionId: text("session_id"),
+  sessionId: text("session_id").notNull(),
   cwd: text("cwd"),
 
   status: text("status", { enum: ["idle", "running", "stopped", "error"] })

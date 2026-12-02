@@ -41,12 +41,19 @@ test("the first send starts a conversation, shows Thinking, and the reply replac
   await expect(ui(page).messages).toHaveText(["What is 2+2?", "4"]);
 });
 
-test("a later send goes to the same conversation and resumes its session", async ({ page, app }) => {
+test("the first send starts the conversation's session under its stored ID, and a later send resumes it", async ({ page, app }) => {
   await openApp(page, app);
 
   await ui(page).input.fill("What is 2+2?");
   await ui(page).send.click();
-  (await app.sdk.nextPrompt()).reply("4", "session-1");
+
+  const first = await app.sdk.nextPrompt();
+  const [conversation] = await repository.listConversations();
+
+  expect(first.options.sessionId).toBe(conversation.sessionId);
+  expect(first.options.resume).toBeUndefined();
+
+  first.reply("4");
 
   await expect(page.locator(".message.assistant.complete")).toHaveText("4");
 
@@ -56,7 +63,8 @@ test("a later send goes to the same conversation and resumes its session", async
   const second = await app.sdk.nextPrompt();
 
   expect(second.prompt).toBe("And 3+3?");
-  expect(second.options.resume).toBe("session-1");
+  expect(second.options.resume).toBe(conversation.sessionId);
+  expect(second.options.sessionId).toBeUndefined();
 
   second.reply("6");
 

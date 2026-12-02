@@ -21,7 +21,7 @@ import { buildApp } from "../../src/app";
 import { closeDb, getDb, runMigrations } from "../../src/db/index";
 import { conversations, messages } from "../../src/db/schema";
 import { createProcessManager, type ProcessManager } from "../../src/sdk/process-manager";
-import type { RunQuery } from "../../src/sdk/managed_query";
+import type { RunQuery, SessionExists } from "../../src/sdk/managed_query";
 import { createTestDatabase } from "../db/test_database";
 
 type SdkEvent = { type: string } & Record<string, unknown>;
@@ -52,14 +52,22 @@ export class PendingPrompt {
   }
 }
 
-/** Stands in for the SDK's query(). Prompts are taken in the order the app sent them. */
+/**
+ * Stands in for the SDK's query() and getSessionInfo(). Prompts are taken
+ * in the order the app sent them. A session has a transcript once any
+ * prompt has run in it, however that prompt ended, as with the real CLI.
+ */
 export class ScriptedSdk {
   private readonly prompts: PendingPrompt[] = [];
+  private readonly sessionsWithTranscripts = new Set<string>();
   private taken = 0;
   private wakeWaiters: (() => void)[] = [];
 
   readonly runQuery: RunQuery = (params) => {
     const pending = new PendingPrompt(params.prompt, params.options);
+    const session = params.options.sessionId ?? params.options.resume;
+
+    if (typeof session === "string") this.sessionsWithTranscripts.add(session);
 
     this.prompts.push(pending);
 
@@ -67,6 +75,8 @@ export class ScriptedSdk {
 
     return pending.events();
   };
+
+  readonly sessionExists: SessionExists = async (sessionId) => this.sessionsWithTranscripts.has(sessionId);
 
   /** How many prompts the app has sent. */
   get count(): number {
@@ -144,6 +154,7 @@ export const test = base.extend<Fixtures, { database: void }>({
 
     const processManager = createProcessManager({
       runQuery: sdk.runQuery,
+      sessionExists: sdk.sessionExists,
       systemPrompt: "phone system prompt for tests",
       timeoutMs: 60_000,
       cwd: "/work/dir",
@@ -209,7 +220,7 @@ export async function seedConversation(seed: {
 
   await getDb()
     .insert(conversations)
-    .values({ id, title: seed.title, status: seed.status ?? "idle", cwd: "/work/dir", updatedAt: seed.updatedAt ?? new Date() });
+    .values({ id, title: seed.title, sessionId: randomUUID(), status: seed.status ?? "idle", cwd: "/work/dir", updatedAt: seed.updatedAt ?? new Date() });
 
   for (const [index, message] of (seed.messages ?? []).entries()) {
     await getDb()

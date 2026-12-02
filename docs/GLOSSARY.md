@@ -63,8 +63,8 @@ Web App), DOM (Document Object Model).
   ManagedQuery skips every event before the first result event and ignores
   everything after it.
 - **result event** - the SDK event with `type: "result"` (SDK type
-  `SDKResultMessage`). It carries `result` (the reply text), `subtype`,
-  `is_error` and `session_id`.
+  `SDKResultMessage`). It carries `result` (the reply text), `subtype` and
+  `is_error`.
 - **SSE event** - something pushed to the browser over `GET /:id/events`.
   There are two kinds: `connected` when the stream opens, and
   `message_transition`.
@@ -138,15 +138,14 @@ The one lifecycle has three vocabularies. One row is one moment:
 - **conversation** - a row in `conversations`, shown as one sidebar entry.
   It holds the title, the session ID and a status.
 - **session / session ID** - the Claude Code session: the transcript the CLI
-  keeps under the mounted `~/.claude`. Its ID comes from the result event,
-  is stored as `conversations.session_id`, and is passed as `resume` on the
-  conversation's next prompt. There are no HTTP or login sessions in this
-  app.
-- A conversation has no session ID until a result event arrives. If its
-  first prompt ends without one (stopped, timed out, interrupted by shutdown
-  or a crash, or failed with a thrown error), none is stored, and the next
-  prompt starts a fresh Claude Code session (read from `ManagedQuery.run()`,
-  not reproduced).
+  keeps under the mounted `~/.claude`. Its ID is a UUID the app chooses when
+  it creates the conversation, stored as `conversations.session_id` and never
+  changed. Each prompt asks the SDK (`getSessionInfo`) whether a transcript
+  exists under that ID: if not, the prompt starts the session with it
+  (`sessionId`); if so, it continues it (`resume`). A first prompt that
+  reached the CLI leaves a transcript however it ended, so a stopped or
+  failed first prompt is resumed like any other. There are no HTTP or login
+  sessions in this app.
 
 ## Process, agent, client
 

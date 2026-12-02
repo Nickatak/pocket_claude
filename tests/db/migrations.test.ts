@@ -62,12 +62,12 @@ describe("runMigrations", () => {
 
     const migrationsAfterFirstRun = await appliedMigrationCount();
 
-    assert.equal(migrationsAfterFirstRun, 3);
+    assert.equal(migrationsAfterFirstRun, 4);
 
     // A row written between the two runs must survive the second one.
     await getDb().execute(sql`
-      INSERT INTO conversations (id, title, status)
-      VALUES ('00000000-0000-4000-8000-000000000001', 'kept', 'idle')
+      INSERT INTO conversations (id, title, status, session_id)
+      VALUES ('00000000-0000-4000-8000-000000000001', 'kept', 'idle', 'a-session')
     `);
 
     await runMigrations();

@@ -44,7 +44,7 @@ async function setMessageCreatedAt(id: string, iso: string): Promise<void> {
 async function seedConversation(status: string): Promise<string> {
   const id = randomUUID();
 
-  await getDb().execute(sql`INSERT INTO conversations (id, title, status) VALUES (${id}, 'seeded', ${status})`);
+  await getDb().execute(sql`INSERT INTO conversations (id, title, status, session_id) VALUES (${id}, 'seeded', ${status}, ${randomUUID()})`);
 
   return id;
 }
@@ -62,10 +62,11 @@ async function seedAssistantMessage(conversationId: string, status: string, cont
 }
 
 describe("createConversation and getConversation", () => {
-  it("stores the id, title and cwd with status running, and reads it back", async () => {
+  it("stores the id, title, cwd and session ID with status running, and reads it back", async () => {
     const id = randomUUID();
+    const sessionId = randomUUID();
 
-    await repository.createConversation(id, "/work/dir", "First prompt");
+    await repository.createConversation(id, "/work/dir", "First prompt", sessionId);
 
     const conversation = await repository.getConversation(id);
 
@@ -73,7 +74,7 @@ describe("createConversation and getConversation", () => {
     assert.equal(conversation?.title, "First prompt");
     assert.equal(conversation?.cwd, "/work/dir");
     assert.equal(conversation?.status, "running");
-    assert.equal(conversation?.sessionId, null);
+    assert.equal(conversation?.sessionId, sessionId);
   });
 
   it("returns undefined for a conversation that does not exist", async () => {
@@ -89,7 +90,7 @@ describe("listConversations", () => {
     for (let i = 0; i < 51; i++) {
       const id = randomUUID();
 
-      await repository.createConversation(id, "/work/dir", `conversation ${i}`);
+      await repository.createConversation(id, "/work/dir", `conversation ${i}`, randomUUID());
       await setConversationUpdatedAt(id, new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString());
       ids.push(id);
     }
@@ -103,10 +104,11 @@ describe("listConversations", () => {
 });
 
 describe("updateConversationStatus", () => {
-  it("sets the status and moves updated_at forward", async () => {
+  it("sets the status and moves updated_at forward, leaving the session ID alone", async () => {
     const id = randomUUID();
+    const sessionId = randomUUID();
 
-    await repository.createConversation(id, "/work/dir", "a");
+    await repository.createConversation(id, "/work/dir", "a", sessionId);
     await setConversationUpdatedAt(id, "2026-01-01T00:00:00Z");
     await repository.updateConversationStatus(id, "idle");
 
@@ -114,19 +116,7 @@ describe("updateConversationStatus", () => {
 
     assert.equal(conversation?.status, "idle");
     assert.ok(conversation!.updatedAt > new Date("2026-01-01T00:00:00Z"));
-  });
-
-  it("sets session_id when one is given and leaves it alone when not", async () => {
-    const id = randomUUID();
-
-    await repository.createConversation(id, "/work/dir", "a");
-    await repository.updateConversationStatus(id, "idle", "session-1");
-
-    assert.equal((await repository.getConversation(id))?.sessionId, "session-1");
-
-    await repository.updateConversationStatus(id, "running");
-
-    assert.equal((await repository.getConversation(id))?.sessionId, "session-1");
+    assert.equal(conversation?.sessionId, sessionId);
   });
 });
 
@@ -135,7 +125,7 @@ describe("insertUserMessage and getMessages", () => {
     const conversationId = randomUUID();
     const messageId = randomUUID();
 
-    await repository.createConversation(conversationId, "/work/dir", "a");
+    await repository.createConversation(conversationId, "/work/dir", "a", randomUUID());
     await repository.insertUserMessage(messageId, conversationId, "hello there");
 
     const [message] = await repository.getMessages(conversationId);
@@ -150,8 +140,8 @@ describe("insertUserMessage and getMessages", () => {
     const conversationId = randomUUID();
     const otherConversationId = randomUUID();
 
-    await repository.createConversation(conversationId, "/work/dir", "a");
-    await repository.createConversation(otherConversationId, "/work/dir", "b");
+    await repository.createConversation(conversationId, "/work/dir", "a", randomUUID());
+    await repository.createConversation(otherConversationId, "/work/dir", "b", randomUUID());
 
     const later = randomUUID();
     const earlier = randomUUID();
